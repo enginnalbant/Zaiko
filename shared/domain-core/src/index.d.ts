@@ -190,4 +190,91 @@ export declare const TurkishNluAndGovernance: {
   governanceForRisk(riskLevel: string): { riskLevel: string; requiresExplicitApproval: boolean; labelTr: string };
 };
 
+// Systems 11-21 Core Foundation & Business Engines
+export declare const ENGINE_LIFECYCLE_STATES: readonly string[];
+export declare const OFFLINE_COMMAND_STATES: readonly string[];
+export declare const SHARED_EVENT_CATALOG: readonly string[];
+export declare const ZAIKO_ROLES: Record<string, string>;
+export declare const CAPABILITY_REGISTRY: Record<string, any>;
+export declare class ZaikoEngineRegistry {
+  register(opts: any): any;
+  setState(engineId: string, healthState: string, meta?: any): any;
+  getDiagnostics(): any[];
+}
+export declare function transitionOfflineCommand(command: any, nextState: string, metadata?: any): any;
+export declare function createEventEnvelope(opts: any): any;
+export declare function authorizeCapability(opts: { capabilityId: string; role?: string; isAiActor?: boolean; tenantMatch?: boolean }): any;
+export declare function localWallClockToUtcIso(parts: { year: number; month: number; day: number; hour?: number; minute?: number; second?: number }, timeZone?: string): string;
+export declare function parseConstrainedRrule(rruleString?: string): any;
+export declare function expandDstSafeRecurrences(opts: any): any[];
+
+export declare const NOTIFICATION_PRIORITIES: readonly string[];
+export declare const NOTIFICATION_DELIVERY_CHANNELS: readonly string[];
+export declare const NOTIFICATION_DELIVERY_STATUSES: readonly string[];
+export declare function renderNotificationTemplate(templateKey: string, params?: Record<string, any>): { title: string; body: string };
+export declare function evaluateNotificationDispatch(opts: any): any;
+export declare function createNotificationWithDeliveries(opts: any): { notification: any; deliveries: any[] };
+export declare function buildNotificationDigest(notifications?: any[]): any;
+export declare function detectCalendarConflicts(events?: any[]): any[];
+export declare function expandRecurringEvent(event: any, count?: number): any[];
+export declare function exportCalendarToIcs(events?: any[], calendarName?: string): string;
+export declare function evaluateReminderCondition(conditionDefinition: any, context?: Record<string, any>): any;
+export declare function computeReminderSnooze(reminder: any, snoozeMinutes?: number, nowMs?: number): any;
+export declare const TASK_STATUSES: readonly string[];
+export declare function hasTaskDependencyCycle(tasks: any[], candidateFromId: string, candidateDependsOnId: string): boolean;
+export declare function transitionTaskState(task: any, targetStatus: string, opts?: any): any;
+export declare function evaluateTaskReadiness(task: any, allTasksById?: Map<string, any>, nowMs?: number): any;
+export declare const SMART_WIDGET_CATALOG: readonly any[];
+export declare const WIDGET_ROLE_PRESETS: Record<string, string[]>;
+export declare function projectSmartWidgets(opts: any): any[];
+
+export declare const CALC_SCALE: bigint;
+export declare const CALCULATION_POLICY_VERSION: string;
+export declare const ROUNDING_MODES: { HALF_UP: string; HALF_EVEN: string; TOWARD_ZERO: string };
+export declare function divideRoundedBigInt(numerator: bigint, denominator: bigint, mode?: string): bigint;
+export declare function toScaledBigInt(value: string | number | bigint): bigint;
+export declare function fromScaledBigInt(scaled: bigint, decimals?: number): string;
+export declare function createCalculationEnvelope(opts: any): any;
+export declare function computeKdvBreakdown(opts: any): any;
+export declare function allocateLandedCosts(opts: any): any;
+export declare function computeMarginAndMarkup(costMinor: number, sellMinor: number): any;
+export declare function computeWeightedAverageCost(existingQty: number, existingUnitCostMinor: number, incomingQty: number, incomingUnitCostMinor: number): number;
+export declare function computeInventoryMath(opts: any): any;
+export declare function convertUnit(value: number, fromUnit: string, toUnit: string, opts?: { supplierPackSize?: number | null }): number;
+export declare function evaluateSafeExpression(expr: string): number;
+
+export declare const FINANCE_TX_STATUSES: readonly string[];
+export declare function transitionFinancialTransaction(tx: any, nextStatus: string, opts?: any): any;
+export declare function allocatePaymentToDocument(opts: any): any;
+export declare function buildCashflowForecast(opts: any): any;
+export declare function validateJournalEntry(entry: any, opts?: { periodStatus?: string }): any;
+export declare function createReversalJournalEntry(originalEntry: any, opts?: any): any;
+export declare function buildJournalFromBusinessDocument(opts: any): any;
+export declare function computeCariBalance(transactions?: any[]): any;
+export declare function computeCariAgingBuckets(openInvoices?: any[], nowMs?: number): any;
+export declare function computeCashflowSummary(entries?: any[]): any;
+
+export declare const OFFLINE_STOCK_POLICIES: Record<string, string>;
+export declare function evaluateOfflineStockOperation(opts: any): any;
+export declare function computeStockAvailability(opts: any): any;
+export declare function buildBalancedTransferMovements(opts: any): any;
+export declare function classifyAbcInventory(items?: any[]): any[];
+export declare function reconcileStockCount(expectedQty: number, countedQty: number, unitCostMinor?: number): any;
+export declare function normalizeAndCompareSupplierQuotes(quotes?: any[], opts?: any): any;
+export declare function validateProcurementApproval(opts: any): any;
+export declare function evaluateThreeWayMatch(opts: any): any;
+export declare function computeSupplierScorecard(opts: any): any;
+export declare function parseBarcodePayload(rawInput: string): any;
+export declare function resolveBarcodeIdentifier(opts: any): any;
+export declare class BarcodeStabilityFilter {
+  constructor(requiredConsecutiveFrames?: number);
+  pushFrame(value: string): string | null;
+  reset(): void;
+}
+export declare class RapidScanDeduplicator {
+  constructor(windowMs?: number);
+  shouldAccept(code: string, nowMs?: number): boolean;
+}
+
 export { ZAIKO_MASTER_TOKENS } from '../../design-tokens/generated/zaiko-tokens.ts';
+
