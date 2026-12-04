@@ -16,3 +16,16 @@
 local.properties
 .env
 debug.keystore
+
+# Multi-platform workspaces (Web, Windows/Tauri, Backend, Node)
+node_modules/
+dist/
+.vite/
+target/
+Cargo.lock
+*.tsbuildinfo
+*.db
+*.db-wal
+*.db-shm
+backend/data/
+

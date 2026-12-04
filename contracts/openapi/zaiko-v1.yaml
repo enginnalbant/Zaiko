@@ -1,0 +1,117 @@
+openapi: 3.1.0
+info:
+  title: Zaiko Multi-Platform Operational & Sync API
+  version: 1.0.0
+  description: >
+    OpenAPI-first public REST + SSE contract shared across Android (Room/WorkManager),
+    Web (React/IndexedDB/PWA), and Windows (Tauri 2/Rust/SQLite).
+    Enforces idempotent commands, opaque change-feed cursors, non-LWW stock invariants,
+    and R0-R4 governed AI capability access.
+servers:
+  - url: http://localhost:8787
+    description: Local / Dev Modular Monolith Sync Hub
+paths:
+  /v1/health:
+    get:
+      operationId: getEcosystemHealth
+      summary: Independent health status for Application DB, AI DB, and Sync Stream
+      responses:
+        '200':
+          description: Ecosystem health snapshot
+  /v1/bootstrap:
+    get:
+      operationId: getBootstrapSnapshot
+      summary: Authoritative operational snapshot, KPIs, Dual-DB metrics, and latest opaque cursor
+      parameters:
+        - name: deviceId
+          in: query
+          schema: { type: string }
+        - name: platform
+          in: query
+          schema: { type: string, enum: [ANDROID, WEB, WINDOWS] }
+      responses:
+        '200':
+          description: Full operational snapshot
+  /v1/devices/register:
+    post:
+      operationId: registerClientDevice
+      summary: Register or refresh an Android, Web, or Windows installation
+      responses:
+        '200':
+          description: Registered device descriptor and current cursor
+  /v1/devices/{deviceId}/revoke:
+    post:
+      operationId: revokeClientDevice
+      summary: Revoke device access and block future queued sync commands
+      parameters:
+        - name: deviceId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Device marked REVOKED
+  /v1/sync/push:
+    post:
+      operationId: pushSyncCommands
+      summary: Submit versioned, idempotent domain commands (never uses Last-Write-Wins on stock)
+      responses:
+        '200':
+          description: Command accepted or deduplicated replay returned
+        '403':
+          description: Device revoked or unauthorized
+        '409':
+          description: Stock insufficient, aggregate version conflict, or idempotency payload mismatch
+  /v1/sync/pull:
+    get:
+      operationId: pullSyncFeed
+      summary: Pull bounded change-feed page after an opaque cursor
+      parameters:
+        - name: afterCursor
+          in: query
+          schema: { type: string, default: cur_0 }
+        - name: limit
+          in: query
+          schema: { type: integer, default: 100 }
+      responses:
+        '200':
+          description: Change feed page and next opaque cursor
+  /v1/sync/ack:
+    post:
+      operationId: acknowledgeSyncCursor
+      summary: Persist device's last durably applied server cursor
+      responses:
+        '200':
+          description: Cursor acknowledged
+  /v1/sync/stream:
+    get:
+      operationId: streamRealtimeDeltas
+      summary: Server-Sent Events (SSE) real-time invalidation and delta stream
+      responses:
+        '200':
+          description: text/event-stream live feed
+  /v1/graph/traverse:
+    get:
+      operationId: traverseDualGraph
+      summary: Bounded recursive CTE traversal over Verified Application Graph + isolated AI Knowledge Graph
+      parameters:
+        - name: nodeId
+          in: query
+          schema: { type: string }
+      responses:
+        '200':
+          description: Dual-graph neighborhood
+  /v1/ai/requests:
+    post:
+      operationId: executeGovernedAiRequest
+      summary: Governed R0-R4 Turkish Operational Intelligence & Architecture Supervisor gateway
+      responses:
+        '200':
+          description: Evidence-linked Turkish response and optional R4 user-approval draft
+  /v1/ledger/verify:
+    post:
+      operationId: verifyStockLedger
+      summary: Reconcile stock balance projections against immutable stock movement history
+      responses:
+        '200':
+          description: Ledger consistency report

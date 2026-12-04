@@ -68,6 +68,28 @@ object ZaikoPalette {
     val InfoDark = Color(0xFF6EAEEB)
     val InfoContainerDark = Color(0xFF132D49)
     val OnInfoContainerDark = Color(0xFFD5E9FC)
+
+    // OLED True-Black Hierarchy (#000000 zero-emission background, crisp hairlines, >= 7:1 AAA contrast)
+    val OledTrueBlack = Color(0xFF000000)
+    val OledSurface1 = Color(0xFF080B10)
+    val OledSurface2 = Color(0xFF10151E)
+    val OledBorder = Color(0xFF1F2735)
+    val ZaikoRedOledAccent = Color(0xFFEB5763)
+    val ZaikoRedOledContainer = Color(0xFF2E0A0F)
+
+    // Wide-Gamut Display-P3 / DCI-P3 Brand & Semantic Tokens (Android 13+ ColorSpaces.DisplayP3)
+    val ZaikoRedP3 = Color(0.525f, 0.112f, 0.148f, 1f, androidx.compose.ui.graphics.colorspace.ColorSpaces.DisplayP3)
+    val ActionRedP3 = Color(0.685f, 0.192f, 0.224f, 1f, androidx.compose.ui.graphics.colorspace.ColorSpaces.DisplayP3)
+    val ZaikoRedDarkAccentP3 = Color(0.848f, 0.322f, 0.355f, 1f, androidx.compose.ui.graphics.colorspace.ColorSpaces.DisplayP3)
+    val ZaikoRedOledAccentP3 = Color(0.892f, 0.365f, 0.398f, 1f, androidx.compose.ui.graphics.colorspace.ColorSpaces.DisplayP3)
+    val SuccessLightP3 = Color(0.145f, 0.468f, 0.318f, 1f, androidx.compose.ui.graphics.colorspace.ColorSpaces.DisplayP3)
+    val WarningLightP3 = Color(0.692f, 0.482f, 0.165f, 1f, androidx.compose.ui.graphics.colorspace.ColorSpaces.DisplayP3)
+    val CriticalLightP3 = Color(0.675f, 0.168f, 0.205f, 1f, androidx.compose.ui.graphics.colorspace.ColorSpaces.DisplayP3)
+    val InfoLightP3 = Color(0.175f, 0.388f, 0.635f, 1f, androidx.compose.ui.graphics.colorspace.ColorSpaces.DisplayP3)
+    val SuccessDarkP3 = Color(0.352f, 0.816f, 0.596f, 1f, androidx.compose.ui.graphics.colorspace.ColorSpaces.DisplayP3)
+    val WarningDarkP3 = Color(0.922f, 0.726f, 0.332f, 1f, androidx.compose.ui.graphics.colorspace.ColorSpaces.DisplayP3)
+    val CriticalDarkP3 = Color(0.935f, 0.418f, 0.452f, 1f, androidx.compose.ui.graphics.colorspace.ColorSpaces.DisplayP3)
+    val InfoDarkP3 = Color(0.458f, 0.682f, 0.912f, 1f, androidx.compose.ui.graphics.colorspace.ColorSpaces.DisplayP3)
 }
 
 @Immutable

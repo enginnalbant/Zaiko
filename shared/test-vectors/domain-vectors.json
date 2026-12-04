@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "description": "Shared cross-platform deterministic domain vectors executed by Android Kotlin JUnit, Node/TS, and Windows Rust.",
+  "quantityVectors": [
+    { "raw": "15", "expectedMilli": 15000, "expectedFormattedTr": "15" },
+    { "raw": "1250,5", "expectedMilli": 1250500, "expectedFormattedTr": "1.250,5" },
+    { "raw": "3.42", "expectedMilli": 3420, "expectedFormattedTr": "3,42" },
+    { "raw": "-4,125", "expectedMilli": -4125, "expectedFormattedTr": "−4,125" },
+    { "raw": "0", "expectedMilli": 0, "expectedFormattedTr": "0" }
+  ],
+  "moneyVectors": [
+    { "rawMajorTr": "1.250,00", "currency": "TRY", "expectedMinor": 125000, "expectedFormatted": "1.250,00 ₺" },
+    { "rawMajorTr": "48,5", "currency": "USD", "expectedMinor": 4850, "expectedFormatted": "48,50 $" },
+    { "rawMajorTr": "990", "currency": "EUR", "expectedMinor": 99000, "expectedFormatted": "990,00 €" }
+  ],
+  "lineValueVectors": [
+    { "quantityMilli": 2500, "unitCostMinor": 10000, "expectedLineMinor": 25000 },
+    { "quantityMilli": 1500, "unitCostMinor": 333, "expectedLineMinor": 500 }
+  ],
+  "stockStatusVectors": [
+    { "name": "zero_no_incoming", "availableMilli": 0, "incomingMilli": 0, "minimumStockMilli": 5000, "reorderPointMilli": 10000, "targetStockMilli": 25000, "maximumStockMilli": 50000, "expectedStatus": "OUT_OF_STOCK" },
+    { "name": "zero_with_incoming", "availableMilli": 0, "incomingMilli": 8000, "minimumStockMilli": 5000, "reorderPointMilli": 10000, "targetStockMilli": 25000, "maximumStockMilli": 50000, "expectedStatus": "INCOMING" },
+    { "name": "at_minimum_critical", "availableMilli": 5000, "incomingMilli": 0, "minimumStockMilli": 5000, "reorderPointMilli": 12000, "targetStockMilli": 30000, "maximumStockMilli": 60000, "expectedStatus": "CRITICAL" },
+    { "name": "below_reorder_low", "availableMilli": 9000, "incomingMilli": 0, "minimumStockMilli": 5000, "reorderPointMilli": 12000, "targetStockMilli": 30000, "maximumStockMilli": 60000, "expectedStatus": "LOW" },
+    { "name": "balanced_healthy", "availableMilli": 22000, "incomingMilli": 0, "minimumStockMilli": 5000, "reorderPointMilli": 12000, "targetStockMilli": 30000, "maximumStockMilli": 60000, "expectedStatus": "HEALTHY" },
+    { "name": "above_max_excess", "availableMilli": 65000, "incomingMilli": 0, "minimumStockMilli": 5000, "reorderPointMilli": 12000, "targetStockMilli": 30000, "maximumStockMilli": 60000, "expectedStatus": "EXCESS" }
+  ],
+  "uriVectors": [
+    { "entityType": "product", "localId": "part_hid_040", "expectedUri": "zaiko://product/part_hid_040", "expectedNodeId": "PRODUCT:part_hid_040" },
+    { "entityType": "location", "localId": "loc_main_wh", "expectedUri": "zaiko://location/loc_main_wh", "expectedNodeId": "LOCATION:loc_main_wh" }
+  ]
+}

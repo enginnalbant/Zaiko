@@ -1,0 +1,10 @@
+{
+  "name": "Zaiko Kurumsal Stok ve Tedarik Platformu",
+  "short_name": "Zaiko",
+  "lang": "tr-TR",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#000000",
+  "theme_color": "#8E1823",
+  "description": "Çevrimdışı öncelikli, anlık çoklu istemci senkronizasyonlu stok ve tedarik kokpiti."
+}

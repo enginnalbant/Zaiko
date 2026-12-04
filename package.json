@@ -1,0 +1,28 @@
+{
+  "name": "zaiko-multiplatform-ecosystem",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Zaiko Multi-Platform Ecosystem — Shared Domain Core, Central Modular Monolith Sync Hub, Web PWA Client & Windows Tauri Desktop Client",
+  "workspaces": [
+    "shared/domain-core",
+    "shared/ui-workspace",
+    "backend",
+    "apps/web",
+    "apps/windows"
+  ],
+  "scripts": {
+    "tokens:generate": "node tooling/codegen/generate-tokens.mjs",
+    "test:domain": "node --test shared/domain-core/tests/*.test.mjs",
+    "test:backend": "node --test backend/tests/*.test.mjs",
+    "test:all-js": "npm run tokens:generate && npm run test:domain && npm run test:backend",
+    "dev:backend": "node backend/src/server.mjs",
+    "dev:web": "npm --workspace @zaiko/web run dev",
+    "dev:windows": "npm --workspace @zaiko/windows run dev",
+    "build:web": "npm --workspace @zaiko/web run build",
+    "build:windows": "npm --workspace @zaiko/windows run build"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}

@@ -1,0 +1,20 @@
+[package]
+name = "zaiko-windows-native"
+version = "2.0.0"
+description = "Zaiko Windows Tauri 2 Native Rust Engines (Dual SQLite WAL, Scoped Assets, OS Vault, HID Scanner, Thermal Label Printer, Signed Updater)"
+edition = "2021"
+license = "Proprietary"
+
+[lib]
+name = "zaiko_windows_native"
+path = "src/lib.rs"
+
+[dependencies]
+rusqlite = { version = "0.32" }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+sha2 = "0.10"
+hex = "0.4"
+
+[dev-dependencies]
+tempfile = "3.13"

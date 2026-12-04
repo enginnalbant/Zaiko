@@ -1,0 +1,10 @@
+{
+  "name": "@zaiko/central-server",
+  "version": "1.0.0",
+  "type": "module",
+  "main": "./src/server.mjs",
+  "scripts": {
+    "start": "node --no-warnings ./src/server.mjs",
+    "test": "node --no-warnings --test ./tests/sync-and-api.test.mjs"
+  }
+}

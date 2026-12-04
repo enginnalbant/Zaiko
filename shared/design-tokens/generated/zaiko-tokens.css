@@ -1,0 +1,219 @@
+/* AUTO-GENERATED FROM shared/design-tokens/tokens.json — DO NOT EDIT MANUALLY */
+/* Zaiko Precision Commerce Ultra — sRGB + Display-P3, Light / Dark Graphite / OLED True-Black */
+
+:root,
+[data-theme="light"] {
+  --zk-bg: #F4F5F7;
+  --zk-bg-elevated: #FAFBFD;
+  --zk-surface: #FFFFFF;
+  --zk-surface-2: #F4F5F7;
+  --zk-surface-hover: #ECEFF3;
+  --zk-text: #17202D;
+  --zk-text-secondary: #596575;
+  --zk-text-muted: #788392;
+  --zk-border: #E2E6EB;
+  --zk-border-strong: #D1D6DD;
+  --zk-brand: #8E1823;
+  --zk-brand-action: #B82A35;
+  --zk-brand-container: #FCE8EA;
+  --zk-on-brand: #FFFFFF;
+  --zk-success: #18794E;
+  --zk-success-bg: #E3F5EC;
+  --zk-success-fg: #0B462C;
+  --zk-warning: #B7791F;
+  --zk-warning-bg: #FEF3DC;
+  --zk-warning-fg: #5C3A08;
+  --zk-critical: #B4232E;
+  --zk-critical-bg: #FDE8EA;
+  --zk-critical-fg: #5C0D14;
+  --zk-info: #2463A6;
+  --zk-info-bg: #E5F0FC;
+  --zk-info-fg: #10345B;
+  --zk-scrim: rgba(17, 21, 27, 0.52);
+  --zk-shadow-sm: 0 1px 2px rgba(17, 21, 27, 0.05);
+  --zk-shadow-md: 0 6px 18px rgba(17, 21, 27, 0.08);
+  --zk-shadow-lg: 0 16px 40px rgba(17, 21, 27, 0.14);
+
+  /* Spacing & Radii */
+  --zk-space-1: 4px;
+  --zk-space-2: 8px;
+  --zk-space-3: 12px;
+  --zk-space-4: 16px;
+  --zk-space-5: 20px;
+  --zk-space-6: 24px;
+  --zk-space-8: 32px;
+  --zk-space-10: 40px;
+  --zk-space-12: 48px;
+  --zk-radius-xs: 6px;
+  --zk-radius-sm: 8px;
+  --zk-radius-md: 12px;
+  --zk-radius-lg: 16px;
+  --zk-radius-xl: 20px;
+  --zk-radius-pill: 999px;
+
+  /* Typography & Scale */
+  --zk-font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI Variable', sans-serif;
+  --zk-font-heading: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI Variable', sans-serif;
+  --zk-font-mono: 'JetBrains Mono', 'Roboto Mono', ui-monospace, monospace;
+  --zk-font-scale: 1;
+
+  /* Motion Physics */
+  --zk-dur-press: 95ms;
+  --zk-dur-hover: 140ms;
+  --zk-dur-card: 180ms;
+  --zk-dur-modal: 210ms;
+  --zk-dur-route: 240ms;
+  --zk-dur-detail: 280ms;
+  --zk-dur-approval: 380ms;
+  --zk-dur-chart: 440ms;
+  --zk-stagger-step: 32ms;
+  --zk-ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --zk-ease-decel: cubic-bezier(0.22, 1, 0.36, 1);
+  --zk-ease-accel: cubic-bezier(0.4, 0, 1, 1);
+  --zk-ease-spring: cubic-bezier(0.175, 0.885, 0.32, 1.12);
+}
+
+[data-theme="dark"] {
+  --zk-bg: #11151B;
+  --zk-bg-elevated: #171C25;
+  --zk-surface: #171C25;
+  --zk-surface-2: #252D39;
+  --zk-surface-hover: #2C3645;
+  --zk-text: #F5F7FA;
+  --zk-text-secondary: #B3BDCA;
+  --zk-text-muted: #788392;
+  --zk-border: #394454;
+  --zk-border-strong: #596575;
+  --zk-brand: #E04B56;
+  --zk-brand-action: #B82A35;
+  --zk-brand-container: #4A1219;
+  --zk-on-brand: #FFFFFF;
+  --zk-success: #4AD295;
+  --zk-success-bg: #113827;
+  --zk-success-fg: #C5F2DC;
+  --zk-warning: #F0B84B;
+  --zk-warning-bg: #3E2C0D;
+  --zk-warning-fg: #FCE7B8;
+  --zk-critical: #F56570;
+  --zk-critical-bg: #47141A;
+  --zk-critical-fg: #FFD8DC;
+  --zk-info: #6EAEEB;
+  --zk-info-bg: #132D49;
+  --zk-info-fg: #D5E9FC;
+  --zk-scrim: rgba(5, 7, 11, 0.72);
+  --zk-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --zk-shadow-md: 0 8px 22px rgba(0, 0, 0, 0.45);
+  --zk-shadow-lg: 0 20px 48px rgba(0, 0, 0, 0.62);
+}
+
+/* True-Black OLED Mode (#000000 zero-emission background, calibrated >=7:1 contrast, crisp hairlines) */
+[data-theme="oled"] {
+  --zk-bg: #000000;
+  --zk-bg-elevated: #080B10;
+  --zk-surface: #080B10;
+  --zk-surface-2: #10151E;
+  --zk-surface-hover: #18202D;
+  --zk-text: #F8FAFC;
+  --zk-text-secondary: #C4CDD9;
+  --zk-text-muted: #8B96A6;
+  --zk-border: #1F2735;
+  --zk-border-strong: #323E52;
+  --zk-brand: #EB5763;
+  --zk-brand-action: #E04B56;
+  --zk-brand-container: #2E0A0F;
+  --zk-on-brand: #FFFFFF;
+  --zk-success: #4AD295;
+  --zk-success-bg: #0A291C;
+  --zk-success-fg: #D1F7E3;
+  --zk-warning: #F0B84B;
+  --zk-warning-bg: #2B1E07;
+  --zk-warning-fg: #FDECC8;
+  --zk-critical: #F56570;
+  --zk-critical-bg: #320B10;
+  --zk-critical-fg: #FFE0E3;
+  --zk-info: #6EAEEB;
+  --zk-info-bg: #0C2036;
+  --zk-info-fg: #DCF0FF;
+  --zk-scrim: rgba(0, 0, 0, 0.86);
+  --zk-shadow-sm: none;
+  --zk-shadow-md: 0 0 0 1px #1F2735;
+  --zk-shadow-lg: 0 14px 36px rgba(0, 0, 0, 0.9), 0 0 0 1px #2A3548;
+}
+
+/* Wide-Gamut Display-P3 / DCI-P3 Automatic & Explicit Promotion */
+@supports (color: color(display-p3 1 1 1)) {
+  [data-gamut="p3"][data-theme="light"],
+  [data-gamut="auto"][data-p3-capable="true"][data-theme="light"] {
+    --zk-brand: color(display-p3 0.525 0.112 0.148);
+    --zk-brand-action: color(display-p3 0.685 0.192 0.224);
+    --zk-brand-container: color(display-p3 0.982 0.912 0.918);
+    --zk-success: color(display-p3 0.145 0.468 0.318);
+    --zk-warning: color(display-p3 0.692 0.482 0.165);
+    --zk-critical: color(display-p3 0.675 0.168 0.205);
+    --zk-info: color(display-p3 0.175 0.388 0.635);
+  }
+
+  [data-gamut="p3"][data-theme="dark"],
+  [data-gamut="auto"][data-p3-capable="true"][data-theme="dark"] {
+    --zk-brand: color(display-p3 0.848 0.322 0.355);
+    --zk-brand-action: color(display-p3 0.685 0.192 0.224);
+    --zk-brand-container: color(display-p3 0.275 0.082 0.106);
+    --zk-success: color(display-p3 0.352 0.816 0.596);
+    --zk-warning: color(display-p3 0.922 0.726 0.332);
+    --zk-critical: color(display-p3 0.935 0.418 0.452);
+    --zk-info: color(display-p3 0.458 0.682 0.912);
+  }
+
+  [data-gamut="p3"][data-theme="oled"],
+  [data-gamut="auto"][data-p3-capable="true"][data-theme="oled"] {
+    --zk-brand: color(display-p3 0.892 0.365 0.398);
+    --zk-brand-action: color(display-p3 0.848 0.322 0.355);
+    --zk-brand-container: color(display-p3 0.172 0.045 0.062);
+    --zk-success: color(display-p3 0.352 0.816 0.596);
+    --zk-warning: color(display-p3 0.922 0.726 0.332);
+    --zk-critical: color(display-p3 0.935 0.418 0.452);
+    --zk-info: color(display-p3 0.458 0.682 0.912);
+  }
+}
+
+/* High Contrast WCAG AAA Override */
+[data-high-contrast="true"][data-theme="light"] {
+  --zk-text: #000000;
+  --zk-text-secondary: #1F2937;
+  --zk-border: #6B7280;
+  --zk-border-strong: #111827;
+}
+[data-high-contrast="true"][data-theme="dark"],
+[data-high-contrast="true"][data-theme="oled"] {
+  --zk-text: #FFFFFF;
+  --zk-text-secondary: #E5E7EB;
+  --zk-border: #64748B;
+  --zk-border-strong: #CBD5E1;
+}
+
+/* Reduced Motion Override */
+[data-reduced-motion="true"] {
+  --zk-dur-press: 0ms;
+  --zk-dur-hover: 0ms;
+  --zk-dur-card: 0ms;
+  --zk-dur-modal: 0ms;
+  --zk-dur-route: 0ms;
+  --zk-dur-detail: 0ms;
+  --zk-dur-approval: 0ms;
+  --zk-dur-chart: 0ms;
+  --zk-stagger-step: 0ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-reduced-motion="false"]) {
+    --zk-dur-press: 0ms;
+    --zk-dur-hover: 0ms;
+    --zk-dur-card: 0ms;
+    --zk-dur-modal: 0ms;
+    --zk-dur-route: 0ms;
+    --zk-dur-detail: 0ms;
+    --zk-dur-approval: 0ms;
+    --zk-dur-chart: 0ms;
+    --zk-stagger-step: 0ms;
+  }
+}

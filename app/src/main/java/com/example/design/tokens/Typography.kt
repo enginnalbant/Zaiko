@@ -179,3 +179,60 @@ object ZaikoNumericTypography {
         lineHeight = 16.sp
     )
 }
+
+/**
+ * 6-Branch Wide Font Tree matching shared/design-tokens/tokens.json across Android, Web, and Windows.
+ */
+enum class ZaikoFontTreePreset(val id: String, val labelTr: String, val categoryTr: String) {
+    PRECISION_INTER("PRECISION_INTER", "Precision Inter (Varsayılan)", "Hassas Ticari Sans"),
+    EXECUTIVE_JAKARTA("EXECUTIVE_JAKARTA", "Executive Geometrik Sans", "Yönetici Kokpiti"),
+    TECHNICAL_GROTESK("TECHNICAL_GROTESK", "Technical Grotesk", "Endüstriyel Mühendislik & Depo"),
+    ACCESSIBLE_LEXEND("ACCESSIBLE_LEXEND", "Ergonomik Yüksek Okunabilirlik", "Geniş Harf Aralıklı Erişilebilir"),
+    EDITORIAL_DMSANS("EDITORIAL_DMSANS", "Analitik Raporlama", "Dengeli Analitik Sans"),
+    SYSTEM_NATIVE("SYSTEM_NATIVE", "Yerel Sistem (Roboto)", "Sıfır Gecikme Donanım Yerel")
+}
+
+fun buildZaikoTypography(
+    preset: ZaikoFontTreePreset = ZaikoFontTreePreset.PRECISION_INTER,
+    scaleMultiplier: Float = 1.0f
+): Typography {
+    val safeScale = scaleMultiplier.coerceIn(0.85f, 2.0f)
+    val baseFamily: FontFamily = when (preset) {
+        ZaikoFontTreePreset.PRECISION_INTER -> ZaikoInterFontFamily
+        ZaikoFontTreePreset.EXECUTIVE_JAKARTA -> ZaikoInterFontFamily
+        ZaikoFontTreePreset.TECHNICAL_GROTESK -> FontFamily.SansSerif
+        ZaikoFontTreePreset.ACCESSIBLE_LEXEND -> ZaikoInterFontFamily
+        ZaikoFontTreePreset.EDITORIAL_DMSANS -> FontFamily.SansSerif
+        ZaikoFontTreePreset.SYSTEM_NATIVE -> FontFamily.Default
+    }
+    val headingFamily: FontFamily = when (preset) {
+        ZaikoFontTreePreset.TECHNICAL_GROTESK -> ZaikoRobotoMonoFontFamily
+        else -> baseFamily
+    }
+    val extraTracking = if (preset == ZaikoFontTreePreset.ACCESSIBLE_LEXEND) 0.25f else 0f
+
+    fun TextStyle.adapt(isHeading: Boolean = false): TextStyle = copy(
+        fontFamily = if (isHeading) headingFamily else baseFamily,
+        fontSize = (fontSize.value * safeScale).sp,
+        lineHeight = (lineHeight.value * safeScale).sp,
+        letterSpacing = ((if (letterSpacing.isSp) letterSpacing.value else 0f) + extraTracking).sp
+    )
+
+    return Typography(
+        displayLarge = ZaikoPrecisionTypography.displayLarge.adapt(isHeading = true),
+        displayMedium = ZaikoPrecisionTypography.displayMedium.adapt(isHeading = true),
+        headlineLarge = ZaikoPrecisionTypography.headlineLarge.adapt(isHeading = true),
+        headlineMedium = ZaikoPrecisionTypography.headlineMedium.adapt(isHeading = true),
+        headlineSmall = ZaikoPrecisionTypography.headlineSmall.adapt(isHeading = true),
+        titleLarge = ZaikoPrecisionTypography.titleLarge.adapt(isHeading = true),
+        titleMedium = ZaikoPrecisionTypography.titleMedium.adapt(),
+        titleSmall = ZaikoPrecisionTypography.titleSmall.adapt(),
+        bodyLarge = ZaikoPrecisionTypography.bodyLarge.adapt(),
+        bodyMedium = ZaikoPrecisionTypography.bodyMedium.adapt(),
+        bodySmall = ZaikoPrecisionTypography.bodySmall.adapt(),
+        labelLarge = ZaikoPrecisionTypography.labelLarge.adapt(),
+        labelMedium = ZaikoPrecisionTypography.labelMedium.adapt(),
+        labelSmall = ZaikoPrecisionTypography.labelSmall.adapt()
+    )
+}
+
