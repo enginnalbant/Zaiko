@@ -1,0 +1,1150 @@
+Android Stock Management App
+AI-Assisted, Adaptive and Offline-First Architecture Blueprint
+Architecture planning
+ Native Android
+ On-device AI
+
+
+Project scope: Establish the application's complete architectural foundation, infrastructure, intelligent supervision system and core engineering standards.
+
+Explicitly excluded from this phase: Inventory screens, business modules, navigation pages and stock-management operations.
+
+The application will be developed using Google AI Studio, with its native Android development capabilities. The intended output is a Kotlin-based Android application using Jetpack Compose, rather than a web application wrapped inside an Android container. Google introduced native Android app generation in AI Studio on May 19, 2026. 
+android-developers.googleblog.com
+
+
+1. Architectural vision
+The application should be built around five principles:
+1. AI-assisted architecture: An intelligent supervisory layer continuously evaluates system health and periodically analyzes architectural information.
+2. Adaptive infrastructure: Application behavior adjusts to available hardware, memory, battery, storage and operating-system capabilities.
+3. Offline-first operation: Essential application functionality must operate without an internet connection.
+4. Modular extensibility: Future modules must be independent, reusable and connected through clearly defined contracts.
+5. Controlled optimization: System changes must be validated, measurable and reversible.
+The important distinction is that AI should supervise the architecture, not become the foundation on which the architecture depends.
+
+A stock-management application must continue functioning correctly even when the AI model is unavailable, unloaded, outdated or unable to produce a valid response.
+1.1 Proposed architecture
+Intelligent Application Core
+Central architectural supervision and policy management
+AI Architecture Supervisor
+
+Local LLM • Architecture analysis • Recommendations
+
+Policy Engine
+
+Rules, validation, permissions
+
+
+System Monitor
+
+Health, performance, resources
+
+
+Architecture Registry
+
+Dependencies, contracts, metadata
+
+
+Configuration Engine
+
+Adaptive settings and optimization
+
+
+
+
+Application Infrastructure
+
+Database • Security • Backup • Background Processing • Diagnostics
+
+
+Future Application Modules
+
+Independent business capabilities and their interfaces
+Reserved architectural boundary. No feature modules are created in this phase.
+
+This structure separates intelligent supervision from actual application execution.
+
+The AI can observe the system and recommend changes. The Policy Engine determines which changes are permitted.
+
+2. Technology stack
+The recommended technology stack is entirely native to Android.
+Component	Recommended technology	Responsibility
+Programming language	Kotlin	Main application language
+UI framework	Jetpack Compose	Future application interface
+UI components	Material 3	Standard Android design foundation
+Architecture	Clean Architecture principles	Separation of responsibilities
+Application state	ViewModel + StateFlow	Reactive state management
+Asynchronous operations	Kotlin Coroutines and Flow	Non-blocking execution
+Dependency injection	Hilt	Dependency management
+Local database	Room + SQLite	Persistent application data
+Preferences	DataStore	Configuration and preferences
+Background processing	WorkManager	Scheduled and persistent tasks
+Local AI runtime	LiteRT-LM	On-device language model
+Configuration	Versioned configuration repository	Adaptive application settings
+Security	Android Keystore	Encryption key management
+Diagnostics	AndroidX and custom telemetry	System health and performance
+
+Android officially recommends layered architecture, repositories, unidirectional data flow, Coroutines and Flow. Jetpack Compose is its recommended modern UI toolkit. 
+Android Developers+1
+
+Why native Android?
+A native application gives us access to:
+- Device memory and processor information.
+- Android lifecycle and background execution.
+- Local database and private file storage.
+- Hardware acceleration.
+- Device-specific compatibility mechanisms.
+- Native security and encryption APIs.
+- Adaptive interfaces for phones and tablets.
+We should not introduce Flutter, React Native or a WebView-based application into this foundation. There is no current need for another abstraction layer.
+
+3. Android compatibility strategy
+Your requirement that the application work across Android devices needs one important technical distinction.
+
+Supporting every Android device ever produced is not realistically achievable. Different Android versions, hardware capabilities and manufacturer modifications create compatibility boundaries.
+
+The architecture should instead support a deliberately broad Android range.
+Minimum Android version
+Recommended
+
+Android 7.0+
+API level 24 and above
+
+This is the minimum target for the proposed LiteRT-LM Android dependency based on its published minimum SDK requirements. 
+Android Developers
+
+
+Target SDK
+API 36
+
+Android 16 target
+
+Google Play requires new applications and updates to target API 36 or higher from August 31, 2026. 
+Play Console Help
+
+
+Compatibility rules
+The application must:
+- Detect Android API levels at runtime.
+- Use compatibility APIs whenever possible.
+- Avoid requiring a particular processor manufacturer.
+- Support ARM64 and other supported Android ABI configurations where dependencies permit.
+- Adapt to available RAM and storage.
+- Handle missing hardware acceleration.
+- Provide CPU-based AI inference when GPU acceleration is unavailable and resources permit.
+- Support multiple display sizes and screen densities.
+- Remain usable on low-memory devices without loading AI.
+Critical rule: The AI model must never become a minimum requirement for installing or operating the application.
+
+4. Core application architecture
+The application should use a layered architecture with clearly defined responsibilities.
+4.1 Layer 1: Application Bootstrap
+This is the starting point of the entire application.
+
+Its responsibilities include:
+- Application initialization.
+- Dependency injection initialization.
+- Database initialization.
+- Configuration loading.
+- Device capability detection.
+- Security initialization.
+- Background task registration.
+- AI runtime availability detection.
+- System health initialization.
+The bootstrap sequence should be deterministic.
+Application startup sequence
+1. Initialize Android application
+   
+   Load application configuration and runtime information.
+2. Detect device capabilities
+   
+   Android version, available RAM, processor, storage and hardware acceleration.
+3. Initialize core infrastructure
+   
+   Database, DataStore, security and dependency injection.
+4. Load system policies
+   
+   Compatibility requirements, resource limits and configuration.
+5. Initialize diagnostics
+   
+   Establish application health monitoring.
+6. Evaluate AI availability
+   
+   Check whether the model is installed and whether sufficient resources are available.
+7. Start the application
+   
+   Continue normal operation without waiting for AI initialization.
+
+The AI initialization must happen asynchronously. LiteRT-LM documentation specifically recommends background initialization because loading a model can take several seconds. 
+Google for Developers
+
+4.2 Layer 2: Application Core
+This layer contains common services that future modules will use.
+
+Proposed responsibilities:
+Component	Description
+Application Context	Shared application-level environment
+Service Registry	Registration and discovery of permitted services
+Capability Registry	Available system capabilities
+Event Dispatcher	Typed communication between components
+Configuration Manager	Centralized application settings
+Lifecycle Manager	Application and component lifecycle
+Resource Manager	Shared resource allocation
+Error Manager	Centralized exception handling
+Diagnostics Manager	Health reporting
+Version Manager	Application and infrastructure versions
+
+The most important component here is the Capability Registry.
+
+Instead of assuming every Android device has the same resources, the application should ask the registry what the device can actually support.
+
+For example:
+
+A device without a capable GPU must not attempt to initialize a GPU-only AI configuration.
+
+A device with limited memory must not load unnecessary caches or AI models.
+
+A device with limited storage must reduce optional resource consumption without affecting existing application data.
+4.3 Layer 3: Domain and Application Logic
+This layer contains business-independent application logic.
+
+It must not depend on Android UI components or directly access database implementations.
+
+Its responsibilities include:
+- Business rule interfaces.
+- Validation contracts.
+- Use-case execution.
+- Domain event definitions.
+- Shared application policies.
+- Transaction boundaries.
+- Data integrity rules.
+Future modules will connect to this layer through defined interfaces.
+
+For example, a future stock operation should not modify SQLite tables directly from a user interface.
+
+Instead:
+
+UI → ViewModel → Use Case → Repository → Database
+
+This ensures that the same business operation can later be executed by different interfaces, background tasks or integrations.
+
+Android recommends repositories as the access point for application data, rather than allowing ViewModels to directly interact with database sources. 
+Android Developers+1
+
+
+5. Intelligent architecture supervision
+This is the most important architectural requirement in your proposal.
+
+I recommend building a dedicated AI Architecture Supervisor, rather than embedding AI calls throughout the application.
+
+It will have seven responsibilities.
+Supervision area	What it monitors
+Architecture	Dependencies, component relationships and architectural boundaries
+Engines	Service availability, lifecycle and initialization
+Modules	Contracts, dependencies and communication
+Database	Schema compatibility, integrity and performance
+Performance	Memory, CPU, startup and processing latency
+Security	Permission configuration, encryption and policy compliance
+Backup	Backup state, integrity and recovery readiness
+
+However, we need to distinguish between two types of supervision.
+5.1 Runtime architecture monitoring
+The installed application can continuously collect lightweight information about its current execution environment.
+
+Examples:
+- Database response times.
+- Failed transactions.
+- Application startup time.
+- Memory consumption.
+- Cache growth.
+- Background worker failures.
+- Storage availability.
+- Backup status.
+- AI runtime failures.
+- Component registration errors.
+This information is collected without requiring a language model.
+
+The monitoring system should be event-driven, not based on constant polling.
+5.2 Build-time architecture auditing
+An installed Android application cannot independently inspect its entire original source tree, rewrite Kotlin code or reorganize its Gradle architecture.
+
+That work belongs in the development and build pipeline.
+
+The architecture should therefore generate a machine-readable manifest during development and builds.
+
+The manifest will describe:
+Application Architecture
+│
+├── Application Core
+│   ├── Services
+│   ├── Engines
+│   └── Shared Contracts
+│
+├── Infrastructure
+│   ├── Database
+│   ├── Security
+│   ├── Backup
+│   ├── Diagnostics
+│   └── AI Runtime
+│
+├── Dependency Graph
+│
+├── Database Schema Registry
+│
+├── Design System Registry
+│
+└── Future Feature Definitions
+
+
+This manifest will be accessible to the runtime supervisor as structured metadata.
+
+Separately, static analysis and architecture tests will inspect the real source code during development and CI builds.
+
+Recommended tools include:
+- Detekt for Kotlin static analysis.
+- KtLint for formatting.
+- Gradle dependency validation.
+- Automated architecture tests.
+- Database migration tests.
+- Android Lint.
+- Macrobenchmark for performance testing.
+The result: The system can supervise runtime behavior while the development pipeline checks its actual architecture.
+
+This is much more reliable than asking a tiny language model to somehow understand and optimize the entire compiled application.
+
+6. On-device AI model
+6.1 Recommended architecture
+Local AI Engine
+Recommended candidate
+
+
+
+
+
+
+
+
+
+
+
+Qwen3-0.6B
+Apache License 2.0 • 0.6 billion parameters
+
+
+
+Property	Specification
+Model	Qwen3-0.6B
+Quantization	INT4
+Android runtime	LiteRT-LM
+Model artifact	.litertlm
+Published model size	328 MiB
+License	Apache 2.0
+Execution	CPU / GPU
+Internet	Not required after download
+API inference cost	Zero
+
+The INT4 artifact and license are published by LiteRT Community. 
+Hugging Face+1
+
+
+I would choose Qwen3 rather than a smaller English-focused model because the base Qwen3 family supports 119 languages, including Turkish. 
+Qwen
+
+
+The application interface will be Turkish, and all AI-generated user-facing messages must also be Turkish.
+
+However, the model needs to pass Turkish-specific tests before its language performance is accepted.
+6.2 Runtime selection
+Google's LiteRT-LM provides a native Kotlin API for Android, including CPU/GPU execution. The project is open source under Apache 2.0. 
+Google for Developers+1
+
+
+The runtime should be isolated:
+AI Subsystem
+│
+├── AI Runtime Manager
+│   ├── Model Loader
+│   ├── Model Downloader
+│   ├── Model Verifier
+│   └── Model Lifecycle
+│
+├── AI Inference Engine
+│   ├── Prompt Builder
+│   ├── Context Manager
+│   ├── Token Budget Manager
+│   └── Response Parser
+│
+├── AI Architecture Supervisor
+│   ├── Architecture Analyzer
+│   ├── Performance Analyzer
+│   ├── Database Analyzer
+│   ├── Security Analyzer
+│   └── Optimization Advisor
+│
+└── AI Policy Interface
+    ├── Recommendation Validator
+    ├── Permission Checker
+    └── Safe Action Dispatcher
+
+
+No other application component should communicate directly with the model runtime.
+
+This ensures that we can eventually replace Qwen3 with another local model without rebuilding the entire architecture.
+6.3 The important performance problem
+There is a catch.
+
+A 328 MiB model file does not mean it consumes only 328 MiB of RAM.
+
+Published benchmarks for the newer Qwen3 INT4 LiteRT artifact report approximately 1.9 GB peak memory usage on a Pixel 8a under the documented test configuration. The benchmark on other devices also varies. 
+litert-community/Qwen3-0.6B at main
+
+
+That means permanently keeping this model loaded would contradict your requirement that the application remain lightweight.
+
+I would implement three operating profiles:
+Profile A: Full AI
+Preferred
+
+Higher-memory devices
+Qwen3-0.6B can be loaded on demand when device resources permit. It performs architecture analysis and produces structured recommendations.
+
+Profile B: Restricted AI
+Medium-memory devices
+The application keeps the AI engine unloaded during normal operations. It can be enabled for short, carefully controlled analysis tasks when sufficient memory is available.
+
+
+Profile C: Rules Only
+Low-memory devices
+The application uses its deterministic monitoring and optimization engines. All stock-management functionality remains available. No LLM is required.
+
+
+I would initially make 6 GB of physical RAM a candidate eligibility threshold for testing the full model, not a universal guarantee. Actual available memory, device performance and runtime memory measurements must determine whether inference is allowed.
+6.4 Model loading and unloading
+The model should not be permanently loaded into memory.
+
+Recommended lifecycle:
+1. Application starts.
+2. Core infrastructure initializes.
+3. AI availability is evaluated.
+4. The model remains unloaded by default.
+5. A valid analysis request arrives.
+6. Resource Manager checks available memory, battery and system load.
+7. AI Runtime loads the model.
+8. The model performs the requested analysis.
+9. Output passes validation.
+10. AI Runtime closes the model and releases resources.
+The model should also unload when:
+- The device experiences memory pressure.
+- Available memory drops below its safety threshold.
+- Battery becomes critically low.
+- The application enters a resource-constrained state.
+- The inference task is cancelled or completed.
+6.5 Free and unlimited operation
+There is no per-request API fee when this model runs locally.
+
+However, local inference is not cost-free in the physical sense. It consumes storage, CPU/GPU resources, RAM and battery.
+
+The model should therefore be downloaded separately from the main application package.
+
+Recommended model distribution:
+- Download from a trusted model repository.
+- Store inside private application storage.
+- Verify the file using a trusted SHA-256 hash.
+- Maintain a model version and license record.
+- Keep the model offline after installation.
+- Update only through a verified model package.
+- Never download executable code as part of model updates.
+The model should be optional to download and must never block the first application launch.
+
+7. AI supervision and optimization engine
+The model should not make architectural changes directly.
+
+Instead, it will operate through a controlled supervision pipeline.
+AI Optimization Pipeline
+System Monitoring
+
+Collect metrics and architectural metadata
+
+
+Anomaly Detection
+
+Deterministic rules identify potential problems
+
+
+AI Analysis
+
+LLM evaluates the evidence and proposes improvements
+
+
+Policy Validation
+
+Check permissions, constraints, risks and validity
+
+
+Optimization Executor
+
+Apply approved, reversible configuration changes
+
+
+Verification and Rollback
+
+Measure the result and restore previous settings if necessary
+
+
+7.1 What can the AI optimize?
+Area	Permitted optimization
+Memory	Suggest cache and memory-budget adjustments
+CPU	Recommend reduced background workload
+Database	Identify slow queries and indexing opportunities
+Background tasks	Recommend scheduling and batching improvements
+AI engine	Adjust model loading policies and inference budgets
+Configuration	Recommend safe, reversible settings
+Dependencies	Identify architectural dependency violations during builds
+Design system	Review component and design-token consistency
+Security	Identify policy violations and configuration risks
+Backup	Identify backup failures and inconsistent backup states
+
+7.2 What must remain protected?
+Certain operations must never be autonomously changed by the LLM:
+- Database schemas.
+- Existing stock quantities.
+- Historical stock movements.
+- Financial records.
+- Transaction history.
+- Encryption keys.
+- Security permissions.
+- Backup recovery data.
+- Application source code.
+- Installed libraries.
+Changes to these areas must go through explicit migration, permission or deployment procedures.
+
+This is particularly important for a stock-management application. A model incorrectly changing a cache size is inconvenient. A model incorrectly modifying stock records can create a real operational problem.
+7.3 Structured AI responses
+The AI must return structured data rather than unrestricted instructions.
+
+For example:
+{
+  "analysis_type": "performance",
+  "severity": "warning",
+  "component": "database",
+  "issue": "high_query_latency",
+  "evidence": {
+    "average_latency_ms": 180,
+    "observed_queries": 42
+  },
+  "recommendation": {
+    "action": "review_indexes",
+    "automatic_execution": false
+  },
+  "requires_approval": true
+}
+
+
+The application validates the output against a predefined schema.
+
+Invalid, incomplete or contradictory responses are rejected.
+
+The AI model receives read-only diagnostic access, not unrestricted database or filesystem access.
+
+8. Adaptive and dynamic infrastructure
+The second major requirement is that the architecture must be intelligent and adaptive.
+
+I recommend a dedicated Dynamic Infrastructure Engine.
+
+Its purpose is to determine how the application should operate under the conditions of each particular device.
+8.1 Device Intelligence Engine
+At application startup and during relevant system events, collect:
+Metric	Purpose
+Android API	Compatibility
+Total RAM	Device classification
+Available RAM	Runtime resource decisions
+Processor information	Workload allocation
+CPU core count	Background processing
+GPU availability	AI acceleration
+Available storage	Storage management
+Battery level	Workload restrictions
+Thermal status	Performance protection
+Network status	Optional future synchronization
+
+Not every device exposes reliable information for every metric. Missing information must be handled safely.
+8.2 Adaptive Resource Manager
+The Resource Manager should dynamically control:
+- Maximum concurrent background jobs.
+- Database connection and query workload.
+- In-memory cache limits.
+- AI model availability.
+- Image and document processing limits in future modules.
+- Backup scheduling.
+- Non-critical maintenance operations.
+Its configuration should be device-dependent.
+
+Example:
+Resource condition	Application behavior
+High memory availability	Allow larger caches
+Limited memory	Reduce caches and background concurrency
+Low battery	Suspend optional AI analysis
+Thermal restrictions	Reduce non-critical processing
+Low storage	Clean temporary files and model caches
+No internet	Continue local application operations
+
+These decisions should be primarily rule-based, with AI providing recommendations where useful.
+8.3 Dynamic configuration engine
+Avoid scattering configuration values throughout the application.
+
+Create one centralized configuration repository.
+
+Suggested structure:
+Configuration Engine
+│
+├── App Configuration
+├── Runtime Configuration
+├── Performance Configuration
+├── Database Configuration
+├── Security Configuration
+├── Backup Configuration
+├── AI Configuration
+├── Device Configuration
+└── Feature Configuration
+
+
+Each setting should have:
+- A unique identifier.
+- A data type.
+- A default value.
+- Permitted minimum and maximum values.
+- Compatibility requirements.
+- A configuration version.
+- A validation rule.
+- A rollback strategy.
+Future application modules should request their configurations through this engine rather than storing isolated settings.
+
+9. Database architecture
+The database needs to be treated as a central infrastructure component, not something individual modules manage independently.
+9.1 Recommended database
+
+
+
+
+
+
+
+
+
+
+SQLite + Room
+
+Local relational database with a typed Android persistence layer
+
+
+Room provides a structured way to manage SQLite database access and schema migrations.
+
+The Android architecture recommendation is to use a local database as the source of truth for offline-first applications. 
+Android Developers
+
+9.2 Database infrastructure
+The initial foundation should include:
+- Database initialization.
+- Schema version management.
+- Migration registry.
+- Migration validation.
+- Database transaction manager.
+- Query monitoring.
+- Connection lifecycle management.
+- Error handling.
+- Backup preparation.
+- Data integrity checks.
+Do not create stock, supplier, purchase or inventory tables yet.
+
+Those belong to future feature development.
+
+The foundation should establish the database infrastructure and migration framework without prematurely defining the business schema.
+9.3 Future database architecture
+When the business layer is introduced, I recommend:
+- Explicit foreign-key relationships.
+- Appropriate indexes.
+- Atomic transactions.
+- Stable internal identifiers.
+- Timestamps for important records.
+- Audit history for important operations.
+- Idempotency controls for repeated operations.
+- Proper migration paths between database versions.
+For stock movements in particular, the future architecture should preserve the history of changes rather than treating stock quantity as an isolated value that can be overwritten without a trace.
+
+Room supports automatic and manual migration strategies. Destructive migrations should not be used as a fallback for an application containing operational data. 
+Android Developers
+
+
+10. Security architecture
+Security must exist in the foundation from the beginning.
+10.1 Security layers
+Layer	Responsibility
+Application sandbox	Protect private application files
+Android Keystore	Protect cryptographic keys
+Database protection	Protect sensitive stored data
+Backup encryption	Secure exported data
+Permission manager	Restrict application permissions
+Integrity validation	Verify imported and downloaded files
+Network security	Enforce secure communication
+Audit logging	Track important system events
+
+Android recommends storing private data within application-internal storage, which is sandboxed from other applications. Sensitive external files should be encrypted, with Android Keystore used for key protection. 
+Android Developers+1
+
+10.2 Security rules
+The architecture should enforce:
+1. No unnecessary Android permissions.
+2. No unrestricted external storage access.
+3. No hardcoded API credentials.
+4. No unrestricted AI access to the database.
+5. No execution of downloaded code.
+6. No unverified model or backup imports.
+7. No sensitive operational information in diagnostic logs.
+8. No automatic modification of critical data.
+For database encryption, the threat model should determine whether application-level database encryption is necessary in addition to Android's private storage protections. SQLCipher can be evaluated later if required, with its native-library and compatibility costs included.
+
+11. Backup and recovery architecture
+The backup system should be independent of the database implementation.
+
+Create a Backup Engine with a stable interface.
+Backup Engine
+│
+├── Backup Scheduler
+├── Backup Coordinator
+├── Database Snapshot Manager
+├── File Backup Manager
+├── Encryption Engine
+├── Integrity Validator
+├── Version Manager
+├── Restore Engine
+└── Recovery Manager
+
+
+11.1 Backup principles
+The system should support:
+- Manual backup.
+- Scheduled backup.
+- Encrypted backup files.
+- Backup integrity verification.
+- Versioned backup formats.
+- Restore validation.
+- Database compatibility checks.
+- Recovery after failed operations.
+For portable backups, use encryption that can be restored on another device. A device-bound Android Keystore key alone is not sufficient for a backup that needs to move to a different phone. A user-controlled recovery password or equivalent portable key-management method will be necessary.
+11.2 Backup execution
+A recommended backup workflow:
+1. Check database integrity.
+2. Create a consistent database snapshot.
+3. Collect the necessary application files.
+4. Generate backup metadata.
+5. Encrypt the backup.
+6. Calculate and record integrity hashes.
+7. Write the backup to the selected destination.
+8. Verify the completed backup.
+9. Record the backup status.
+
+The AI Supervisor can monitor backup health, detect failures and recommend corrective action.
+
+The actual backup operation must remain deterministic and independently testable.
+
+12. Background processing architecture
+Android has significant restrictions on background execution.
+
+We should not design an architecture that assumes the application can run a permanent background process indefinitely.
+
+Use WorkManager for persistent, deferrable background operations.
+
+It is suitable for tasks such as:
+- Database maintenance.
+- Scheduled backups.
+- Diagnostics.
+- Periodic consistency checks.
+- AI analysis.
+- Future synchronization.
+WorkManager respects system constraints such as battery level, charging state, available storage and device idle state. Periodic work has a minimum interval of 15 minutes and its actual execution time is not guaranteed. 
+Android Developers+2
+
+
+This leads to an important architecture decision:
+
+Always-on monitoring should mean continuous lightweight observation while the application is running, combined with scheduled checks when background execution is allowed. It must not mean constantly running a language model.
+
+Recommended background worker categories:
+Worker	Purpose	Priority
+Health Worker	System health checks	Normal
+Backup Worker	Backup execution	High
+Database Worker	Database maintenance	Low
+AI Analysis Worker	On-demand AI analysis	Low
+Cleanup Worker	Temporary file cleanup	Low
+Sync Worker	Future synchronization	Configurable
+
+
+13. Module and engine relationship architecture
+Although no feature modules will be created now, we should establish their future communication rules.
+
+Every future module must use a controlled interface.
+
+For example:
+Application Core
+│
+├── Module Registry
+│
+├── Contract Registry
+│
+├── Event Dispatcher
+│
+├── Shared Resource Manager
+│
+└── Configuration Manager
+       │
+       └── Future Modules
+           ├── Module A
+           ├── Module B
+           └── Module C
+
+
+Each module will have:
+- A defined responsibility.
+- Its own internal logic.
+- Defined input and output contracts.
+- Explicit database access through repositories.
+- Lifecycle management.
+- Configuration access.
+- Diagnostics integration.
+- Permission boundaries.
+- A documented dependency graph.
+Dependency rules
+Rule	Requirement
+UI to database	Prohibited
+UI to repositories	Through ViewModels
+Module to another module	Through declared contracts
+Database access	Through repositories
+AI to critical data	Read-only diagnostic access
+Configuration access	Through Configuration Manager
+Cross-module communication	Typed events or explicit interfaces
+
+I recommend beginning as a modular monolith, rather than immediately splitting the project into numerous independent Gradle modules.
+
+We can maintain clear package boundaries now and split stable components into Gradle modules when the architecture actually benefits from doing so.
+
+This avoids creating unnecessary complexity before there is any business functionality.
+
+14. Application design and style architecture
+You have explicitly excluded Liquid Glass, so the design foundation should use conventional native Android design principles.
+
+No visual pages or components need to be created yet.
+
+However, the design system should eventually be controlled centrally.
+
+Suggested design architecture:
+Design System
+│
+├── Color Tokens
+├── Typography Tokens
+├── Spacing Tokens
+├── Shape Tokens
+├── Elevation Tokens
+├── Motion Tokens
+├── Component Specifications
+├── Accessibility Rules
+├── Screen Density Rules
+└── Responsive Layout Rules
+
+
+Future components should consume these tokens rather than defining their own unrelated styles.
+14.1 Adaptive design
+The application should support:
+- Small Android phones.
+- Large Android phones.
+- Foldable devices.
+- Tablets.
+- Different screen densities.
+- Different font sizes.
+- Landscape and portrait orientations.
+Jetpack Compose supports adaptive layout patterns, which can be used when the interface is introduced. 
+Android Developers
+
+14.2 Turkish language architecture
+The application language will be Turkish.
+
+The localization infrastructure should be established from the beginning.
+
+Recommended rules:
+- Use tr-TR as the primary locale.
+- Store user-visible strings in Android resources.
+- Never hardcode UI messages in business logic.
+- Keep database values independent of translated labels.
+- Format dates and numbers according to the selected locale.
+- Support Turkish characters correctly.
+- Keep English technical identifiers internally where appropriate.
+For example, a database value such as ORDER_PENDING should remain unchanged even if its Turkish interface label is Sipariş Bekliyor.
+
+This prevents localization from becoming mixed with application logic.
+
+15. Performance and optimization architecture
+The application should use a measurable performance strategy.
+
+The AI should not decide that something is optimized merely because it believes it is.
+
+Every optimization should have a measurable result.
+15.1 Performance monitoring
+Metric	What to evaluate
+Cold startup	Application initialization time
+Warm startup	Subsequent startup time
+Memory	Current and peak application memory
+CPU	Foreground and background consumption
+Database latency	Query execution time
+Transaction failures	Database reliability
+Background execution	Worker completion and failure
+Model initialization	AI loading time
+AI inference	Processing time and memory
+Storage	Database, model and backup sizes
+
+15.2 Optimization mechanisms
+Recommended infrastructure:
+- Lazy initialization.
+- Dependency lifecycle management.
+- Bounded caching.
+- Background processing.
+- Database indexes.
+- Coroutine-based execution.
+- Controlled parallelism.
+- Reusable data structures.
+- Efficient database transactions.
+- R8 release optimization.
+- Baseline Profiles after measuring real usage.
+Android's architecture guidance specifically recommends R8, Baseline Profiles and Macrobenchmark as part of performance optimization. 
+Android Developers
+
+Performance priority
+The system must prioritize:
+1. Correctness.
+2. Data integrity.
+3. Application responsiveness.
+4. Memory stability.
+5. Battery efficiency.
+6. AI analysis performance.
+AI should never receive more resources than normal application operations.
+
+16. Project structure
+The initial codebase should be organized for future extension without creating unnecessary modules.
+
+Proposed structure:
+StockManagement/
+│
+├── app/
+│   │
+│   ├── bootstrap/
+│   │   ├── ApplicationBootstrap.kt
+│   │   ├── StartupCoordinator.kt
+│   │   └── DependencyContainer.kt
+│   │
+│   ├── core/
+│   │   │
+│   │   ├── common/
+│   │   ├── contracts/
+│   │   ├── lifecycle/
+│   │   ├── events/
+│   │   ├── device/
+│   │   ├── resources/
+│   │   ├── configuration/
+│   │   ├── diagnostics/
+│   │   ├── policy/
+│   │   │
+│   │   ├── database/
+│   │   ├── security/
+│   │   ├── backup/
+│   │   │
+│   │   ├── ai/
+│   │   │   ├── runtime/
+│   │   │   ├── inference/
+│   │   │   ├── supervisor/
+│   │   │   └── optimization/
+│   │   │
+│   │   └── background/
+│   │
+│   ├── architecture/
+│   │   ├── ArchitectureManifest.kt
+│   │   ├── DependencyRegistry.kt
+│   │   └── ArchitectureValidator.kt
+│   │
+│   ├── localization/
+│   │
+│   └── MainActivity.kt
+│
+├── architecture-spec/
+│
+├── build-logic/
+│
+├── config/
+│
+├── documentation/
+│
+└── tests/
+    ├── unit/
+    ├── integration/
+    ├── architecture/
+    ├── database/
+    └── performance/
+
+
+This is a package and directory blueprint within an initial application project, not a recommendation to create every directory or a separate Gradle module immediately.
+
+No stock-management pages, business feature modules or navigation routes should exist in this first phase.
+
+17. Testing and reliability
+The foundation must be tested before introducing business operations.
+17.1 Compatibility testing
+Test the application under several Android versions and device configurations.
+Test environment	Purpose
+API 24 emulator	Minimum Android compatibility
+API 28 emulator	Older Android behavior
+API 30 emulator	Android 11 compatibility
+API 33 emulator	Modern permission behavior
+API 35 emulator	Recent Android behavior
+API 36 emulator	Target Android version
+Low-RAM device	Resource restrictions
+Mid-range device	General performance
+High-end device	Hardware acceleration
+
+Physical devices from different manufacturers are also important because manufacturer-specific background process restrictions and memory management can differ.
+17.2 Foundation test categories
+- Application startup.
+- Dependency initialization.
+- Database initialization.
+- Migration integrity.
+- Configuration validation.
+- Security initialization.
+- Backup and restoration.
+- Background worker reliability.
+- AI model loading.
+- AI model unloading.
+- Low-memory behavior.
+- Turkish localization.
+- Architecture boundary enforcement.
+The application must pass its fundamental tests without the AI model installed.
+
+That is a release requirement, not an optional optimization.
+
+18. Implementation roadmap
+I recommend building this in distinct engineering phases.
+
+The purpose is to complete each architectural layer before introducing another.
+Foundation development roadmap
+1. Phase 1: Native Android Foundation
+   First implementation target
+   - Kotlin application bootstrap.
+   - Jetpack Compose project configuration.
+   - Android compatibility configuration.
+   - Dependency injection.
+   - Application lifecycle.
+   - Central error handling.
+   - Basic application host without feature pages.
+2. Phase 2: Core Infrastructure
+   - Core service registry.
+   - Capability registry.
+   - Resource manager.
+   - Configuration engine.
+   - Event dispatcher.
+   - Architecture contracts.
+3. Phase 3: Database and Data Infrastructure
+   - Room integration.
+   - Database initialization.
+   - Migration management.
+   - DataStore configuration.
+   - Repository foundation.
+   - Database diagnostics.
+4. Phase 4: Security and Backup
+   - Android Keystore integration.
+   - Private storage.
+   - Encryption foundation.
+   - Backup format.
+   - Backup validation.
+   - Restore infrastructure.
+5. Phase 5: Intelligent Infrastructure
+   - Device Intelligence Engine.
+   - Runtime diagnostics.
+   - Adaptive Resource Manager.
+   - Policy Engine.
+   - Architecture Manifest.
+   - Automatic architecture validation.
+6. Phase 6: Local AI
+   - LiteRT-LM integration.
+   - Qwen3 model acquisition.
+   - Model integrity verification.
+   - Device capability checks.
+   - AI Supervisor.
+   - Structured recommendation system.
+   - Safe optimization pipeline.
+7. Phase 7: Validation and Stabilization
+   - Android compatibility tests.
+   - Performance benchmarks.
+   - AI memory tests.
+   - Database migration tests.
+   - Security tests.
+   - Backup and recovery tests.
+   - Architecture boundary validation.
+
+No functional stock-management module should be introduced until these foundations are stable.
+
+19. Final architectural decisions
+These are the decisions I recommend adopting as the project's initial technical standards.
+Architectural decision	Recommendation
+Android approach	Native Kotlin
+Interface framework	Jetpack Compose
+Design system	Material 3 foundation
+Minimum Android	API 24
+Target Android	API 36
+Core structure	Modular monolith
+Database	Room + SQLite
+Data architecture	Offline-first
+Local AI	Qwen3-0.6B INT4
+AI runtime	LiteRT-LM
+AI license	Apache 2.0
+AI execution	On-demand, resource-aware
+System monitoring	Lightweight and event-driven
+AI supervision	Read-only analysis + validated recommendations
+Optimization	Rules-based execution
+Security	Android sandbox + Keystore
+Backup	Versioned, encrypted and verifiable
+Background operations	WorkManager
+Application language	Turkish
+Feature pages	Not created
+Business modules	Not created
+
+19.1 Three architectural principles I would enforce
+First: AI must not become a dependency of the application.
+
+The application must function completely without AI. AI is an additional intelligence layer, not the engine responsible for correctness.
+
+Second: the application must own its data.
+
+Room is the local source of truth. The future introduction of cloud synchronization, AI services or external integrations must not undermine local data consistency.
+
+Third: every optimization must be reversible and measurable.
+
+The AI can identify bottlenecks and propose changes. The deterministic infrastructure validates and applies permitted changes, then verifies the outcome.
+
+20. What we should actually build first
+I would deliberately keep the first implementation smaller than the architecture described above.
+Initial build scope
+Recommended starting point
+Build only these foundation components:
+1. Native Android application bootstrap.
+2. Core dependency injection and lifecycle.
+3. Device capability detection.
+4. Resource and configuration management.
+5. Room database foundation.
+6. Security and backup foundations.
+7. Diagnostics and architecture registry.
+8. AI runtime interface and supervisor contracts.
+
+Do not build yet:
+- Dashboard.
+- Stock pages.
+- Supplier or customer pages.
+- Purchasing.
+- Reports.
+- Navigation structure.
+- AI business assistants.
+- Cloud backend.
+- Liquid Glass or other specialized visual system.

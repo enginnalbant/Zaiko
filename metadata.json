@@ -1,0 +1,6 @@
+{
+  "name": "Zaiko",
+  "description": "Çevrimdışı öncelikli, adaptif ve yapay zeka destekli denetim mimarisine sahip yerel Android stok yönetimi çekirdek altyapısı.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

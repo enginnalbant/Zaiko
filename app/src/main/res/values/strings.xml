@@ -1,0 +1,142 @@
+<resources>
+    <string name="app_name">Zaiko</string>
+    <string name="host_subtitle">Çevrimdışı Öncelikli Adaptif Çekirdek Konsolu</string>
+    <string name="phase_badge">Faz 1 • Mimari Temel</string>
+    <string name="offline_ready_badge">Çevrimdışı Hazır</string>
+    <string name="cd_refresh_telemetry">Cihaz ve sistem telemetrisini yenile</string>
+    <string name="cd_zaiko_logo">Zaiko çekirdek simgesi</string>
+    <string name="cd_expand_section">Bölümü genişlet veya daralt</string>
+    <string name="cd_decrease_setting">Ayar değerini azalt</string>
+    <string name="cd_increase_setting">Ayar değerini artır</string>
+
+    <!-- Bootstrap & Hero Metrics -->
+    <string name="bootstrap_ready_title">Çekirdek Altyapı Hazır</string>
+    <string name="bootstrap_running_title">Çekirdek Başlatılıyor…</string>
+    <string name="metric_cold_startup">Soğuk Başlangıç</string>
+    <string name="metric_active_services">Kayıtlı Servis</string>
+    <string name="metric_operating_profile">Çalışma Profili</string>
+    <string name="metric_schema_version">Şema Sürümü</string>
+
+    <!-- Operating Profiles -->
+    <string name="profile_a_label">Profil A • Tam YZ Uygun</string>
+    <string name="profile_b_label">Profil B • Kısıtlı YZ</string>
+    <string name="profile_c_label">Profil C • Yalnızca Kurallar</string>
+
+    <!-- Resource Pressure -->
+    <string name="pressure_normal">Normal</string>
+    <string name="pressure_moderate">Dengeli</string>
+    <string name="pressure_constrained">Kısıtlı</string>
+    <string name="pressure_critical">Kritik</string>
+
+    <!-- Primary Verification Actions -->
+    <string name="section_verification_actions">Canlı Altyapı Doğrulama Eylemleri</string>
+    <string name="action_health_check">Sağlık ve Veritabanı</string>
+    <string name="action_encrypted_backup">Şifreli Yedekleme</string>
+    <string name="action_supervisor_analysis">Denetçi Analizi</string>
+    <string name="action_architecture_audit">Mimari Doğrulama</string>
+
+    <!-- Device Intelligence & Adaptive Resources -->
+    <string name="section_device_intelligence">Cihaz Zekası ve Adaptif Kaynaklar</string>
+    <string name="label_android_api">Android API</string>
+    <string name="label_memory_usage">Bellek Kullanımı</string>
+    <string name="label_ram_detail">Kullanılabilir: %1$s / Toplam: %2$s</string>
+    <string name="label_cpu_abi">İşlemci ve ABI</string>
+    <string name="label_cpu_cores_value">%1$d Çekirdek</string>
+    <string name="label_gpu_accel">GPU Hızlandırma</string>
+    <string name="label_storage">Dahili Depolama</string>
+    <string name="label_battery">Pil Durumu</string>
+    <string name="label_thermal">Termal Durum</string>
+    <string name="label_network">Ağ Durumu</string>
+    <string name="label_cache_budget">Önbellek Bütçesi</string>
+    <string name="label_bg_jobs">Eşzamanlı İş Limiti</string>
+    <string name="label_db_parallel">VT Paralel Sorgu</string>
+    <string name="label_ai_backend">YZ Çalışma Motoru</string>
+    <string name="status_supported">Destekleniyor</string>
+    <string name="status_cpu_fallback">Yalnızca CPU</string>
+    <string name="status_charging">Şarj Oluyor</string>
+    <string name="status_on_battery">Pilde</string>
+    <string name="status_unknown">Bilinmiyor</string>
+    <string name="network_offline">Çevrimdışı</string>
+    <string name="network_wifi">Wi-Fi</string>
+    <string name="network_cellular">Hücresel</string>
+    <string name="network_other">Çevrimiçi</string>
+    <string name="thermal_none">Serin</string>
+    <string name="thermal_light">Hafif Isınma</string>
+    <string name="thermal_moderate">Orta Isınma</string>
+    <string name="thermal_severe">Yüksek Isı</string>
+    <string name="thermal_critical">Kritik Isı</string>
+
+    <!-- AI Supervisor & Policy Engine -->
+    <string name="section_ai_supervisor">YZ Mimari Denetçisi ve Politika Motoru</string>
+    <string name="ai_runtime_contract_summary">Sözleşme: Qwen3-0.6B INT4 (LiteRT-LM) • Model yüklü değil; kurallar motoru etkin</string>
+    <string name="ai_supervisor_empty_hint">7 denetim alanını taramak ve politika korumalı yapılandırılmış önerileri test etmek için Denetçi Analizi çalıştırın.</string>
+    <string name="verdict_permitted">Politika Onaylı</string>
+    <string name="verdict_advisory">Bilgi Amaçlı</string>
+    <string name="verdict_blocked_protected">Korunan Alan Engellendi</string>
+    <string name="verdict_blocked_immutable">Değiştirilemez Ayar</string>
+    <string name="verdict_blocked_bounds">Sınır Dışı Engellendi</string>
+    <string name="btn_apply_optimization">Uygula</string>
+    <string name="btn_rollback_optimization">Geri Al</string>
+    <string name="btn_view_json">JSON Sözleşmesi</string>
+    <string name="label_applied_status">Uygulandı</string>
+    <string name="label_rolled_back_status">Geri Alındı</string>
+
+    <!-- Supervision Areas -->
+    <string name="area_architecture">Mimari</string>
+    <string name="area_engines">Motorlar</string>
+    <string name="area_modules">Modüller</string>
+    <string name="area_database">Veritabanı</string>
+    <string name="area_performance">Performans</string>
+    <string name="area_security">Güvenlik</string>
+    <string name="area_backup">Yedekleme</string>
+
+    <!-- Dynamic Configuration -->
+    <string name="section_dynamic_config">Dinamik Yapılandırma ve Geri Alma</string>
+    <string name="config_version_badge">Sürüm v%1$d</string>
+    <string name="btn_rollback">Geri Al</string>
+    <string name="label_bounds">Sınır: %1$d–%2$d</string>
+
+    <!-- Database, Security & Backup -->
+    <string name="section_infra_telemetry">Veritabanı, Güvenlik ve Yedekleme</string>
+    <string name="label_db_integrity">SQLite Bütünlüğü</string>
+    <string name="label_db_queries">İzlenen Sorgu</string>
+    <string name="label_db_avg_latency">Ort. Gecikme</string>
+    <string name="label_keystore">Android Keystore</string>
+    <string name="label_permission_audit">İzin Denetimi</string>
+    <string name="label_recent_backups">Son Şifreli Yedekler</string>
+    <string name="empty_backups_hint">Henüz doğrulanmış yedek kaydı yok. 9 adımlı taşınabilir AES-256-GCM yedekleme testini başlatın.</string>
+    <string name="backup_verified_badge">DOĞRULANDI</string>
+    <string name="backup_failed_badge">BAŞARISIZ</string>
+    <string name="status_ok">Sağlıklı</string>
+    <string name="status_risk">Kontrol Gerekli</string>
+    <string name="status_active">Etkin</string>
+
+    <!-- Architecture Manifest & Reserved Boundary -->
+    <string name="section_architecture_manifest">Mimari Bildirimi ve Ayrılmış Sınırlar</string>
+    <string name="reserved_modules_title">Gelecek Faz Modülleri (Faz 1 Dışı • Ayrılmış)</string>
+    <string name="reserved_modules_list">Stok Yönetimi • Tedarikçiler • Satın Alma • Raporlama</string>
+    <string name="arch_all_passed">Tüm Mimari Kurallar Geçti</string>
+    <string name="arch_has_warnings">Mimari Uyarı Mevcut</string>
+
+    <!-- Backup Password Dialog -->
+    <string name="dialog_backup_title">Taşınabilir Şifreli Yedekleme Testi</string>
+    <string name="dialog_backup_description">Yedek, cihazdan bağımsız geri yükleme için PBKDF2 + AES-256-GCM ile şifrelenir ve SHA-256 bütünlük kontrolüyle doğrulanır.</string>
+    <string name="dialog_backup_password_label">Kurtarma Parolası (en az 6 karakter)</string>
+    <string name="dialog_backup_password_error">Parola en az 6 karakter olmalıdır.</string>
+    <string name="dialog_cancel">İptal</string>
+    <string name="dialog_start_backup">Yedekle ve Doğrula</string>
+
+    <!-- Feedback Snackbars -->
+    <string name="msg_health_check_ok">Veritabanı bütünlük kontrolü başarılı (%1$s, %2$d ms).</string>
+    <string name="msg_health_check_failed">Veritabanı kontrolü başarısız: %1$s</string>
+    <string name="msg_backup_ok">9 adımlı şifreli yedek doğrulandı (%1$s • %2$s).</string>
+    <string name="msg_backup_failed">Yedekleme hatası: %1$s</string>
+    <string name="msg_supervisor_ok">Denetçi analizi tamamlandı: %1$d yapılandırılmış öneri değerlendirildi.</string>
+    <string name="msg_optimization_applied">Optimizasyon uygulandı: %1$s → %2$s (v%3$d).</string>
+    <string name="msg_optimization_rolled_back">Önceki yapılandırma geri yüklendi: %1$s.</string>
+    <string name="msg_config_updated">Yapılandırma güncellendi: %1$s = %2$s.</string>
+    <string name="msg_config_rolled_back">Ayar önceki değerine geri alındı: %1$s = %2$s.</string>
+    <string name="msg_config_error">Yapılandırma reddedildi (%1$s).</string>
+    <string name="msg_arch_audit_ok">Mimari doğrulama tamamlandı: %1$d / %2$d kural geçti.</string>
+    <string name="msg_telemetry_refreshed">Cihaz telemetrisi ve kaynak bütçesi güncellendi.</string>
+</resources>
