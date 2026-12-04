@@ -175,6 +175,8 @@ class DependencyContainer(
         errorManager = errorManager
     )
 
+    val displayAndHighFpsEngine = com.example.design.adaptive.ZaikoDisplayAndHighFpsEngine(appContext)
+    val multiPlatformSyncEngine = com.example.core.sync.MultiPlatformSyncEngine(clock = clock)
     val securityEngine = SecurityEngine(appContext)
 
     val backupCoordinator = BackupCoordinator(

@@ -1,0 +1,27 @@
+{
+  "product": "Zaiko Multi-Platform Ecosystem",
+  "version": "1.0.0",
+  "apiProtocolVersion": 1,
+  "systemsIncluded": [
+    "1-10 Core & Multi-Platform",
+    "11-21 Shared Engines & Barcode"
+  ],
+  "gitCommit": "94b245d",
+  "generatedAt": "2026-12-04T18:39:12.292Z",
+  "artifacts": [
+    {
+      "name": "zaiko-standalone.html",
+      "platform": "html-standalone",
+      "relativePath": "html/zaiko-standalone.html",
+      "sizeBytes": 343771,
+      "sha256": "ae955989573e1304b7483fa4ee61750ccaa55addbc05c1bc1d6cda7ec33571bc"
+    },
+    {
+      "name": "zaiko-android-debug.apk",
+      "platform": "android",
+      "relativePath": "android/zaiko-android-debug.apk",
+      "sizeBytes": 66145305,
+      "sha256": "74dfe8f8035003bae7b86b5454e1242d33c24b8c6065333269d58b61abf1d1bf"
+    }
+  ]
+}

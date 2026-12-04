@@ -86,7 +86,8 @@ private enum class FullScreenToolOverlay {
     AI_CONTROL_CENTER,
     AI_KNOWLEDGE_COVERAGE,
     AI_MODEL_AND_PERFORMANCE,
-    DATABASE_AND_GRAPH_CONTROL
+    DATABASE_AND_GRAPH_CONTROL,
+    MULTIPLATFORM_STUDIO
 }
 
 /**
@@ -97,6 +98,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        runCatching { window.colorMode = android.content.pm.ActivityInfo.COLOR_MODE_WIDE_COLOR_GAMUT }
         val container = (application as ZaikoApplication).container
         val themeController = ThemeController()
 
@@ -177,6 +179,10 @@ private fun ZaikoAppRoot(
 
     ZaikoTheme(
         themeMode = uiPrefs.themeMode,
+        colorGamutMode = uiPrefs.colorGamutMode,
+        highContrast = uiPrefs.highContrast,
+        fontTreePreset = uiPrefs.fontTreePreset,
+        fontScaleOverride = uiPrefs.fontScaleOverride,
         reducedMotion = uiPrefs.reducedMotion,
         listDensity = uiPrefs.listDensity
     ) {
@@ -245,6 +251,14 @@ private fun ZaikoAppRoot(
                             .padding(16.dp)
                     )
                 }
+            }
+
+            FullScreenToolOverlay.MULTIPLATFORM_STUDIO -> {
+                com.example.features.sync.presentation.MultiPlatformStudioScreen(
+                    container = container,
+                    themeController = themeController,
+                    onBack = { activeOverlay = FullScreenToolOverlay.NONE }
+                )
             }
 
             FullScreenToolOverlay.CORE_INFRASTRUCTURE_CONSOLE -> {
@@ -363,6 +377,7 @@ private fun ZaikoAppRoot(
                                             onOpenModelAndPerformance = { activeOverlay = FullScreenToolOverlay.AI_MODEL_AND_PERFORMANCE },
                                             onOpenDatabaseAndGraphControl = { activeOverlay = FullScreenToolOverlay.DATABASE_AND_GRAPH_CONTROL },
                                             onOpenDesignGallery = { activeOverlay = FullScreenToolOverlay.DESIGN_SYSTEM_GALLERY },
+                                            onOpenMultiPlatformStudio = { activeOverlay = FullScreenToolOverlay.MULTIPLATFORM_STUDIO },
                                             onOpenCoreConsole = { activeOverlay = FullScreenToolOverlay.CORE_INFRASTRUCTURE_CONSOLE }
                                         )
                                     }
@@ -522,6 +537,7 @@ private fun MoreMenuScreen(
     onOpenModelAndPerformance: () -> Unit,
     onOpenDatabaseAndGraphControl: () -> Unit,
     onOpenDesignGallery: () -> Unit,
+    onOpenMultiPlatformStudio: () -> Unit,
     onOpenCoreConsole: () -> Unit
 ) {
     val tokens = ZaikoThemeAccess.tokens
@@ -643,6 +659,13 @@ private fun MoreMenuScreen(
                             onClick = onOpenDesignGallery,
                             variant = ZaikoButtonVariant.OUTLINED,
                             leadingIcon = ZaikoIcons.Dashboard,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        ZaikoButton(
+                            text = "Çoklu Platform, DCI-P3, OLED & FPS Stüdyosu",
+                            onClick = onOpenMultiPlatformStudio,
+                            variant = ZaikoButtonVariant.OUTLINED,
+                            leadingIcon = ZaikoIcons.Refresh,
                             modifier = Modifier.fillMaxWidth()
                         )
                         ZaikoButton(

@@ -1,0 +1,2 @@
+ae955989573e1304b7483fa4ee61750ccaa55addbc05c1bc1d6cda7ec33571bc  html/zaiko-standalone.html
+74dfe8f8035003bae7b86b5454e1242d33c24b8c6065333269d58b61abf1d1bf  android/zaiko-android-debug.apk

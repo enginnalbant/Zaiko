@@ -14,6 +14,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -253,7 +254,7 @@ private fun Modifier.pointerInputTactile(
     enabled: Boolean,
     onPressStart: () -> Unit,
     onPressEnd: () -> Unit
-): Modifier = if (!enabled) this else androidx.compose.ui.input.pointer.pointerInput(Unit) {
+): Modifier = if (!enabled) this else this.pointerInput(Unit) {
     detectTapGestures(
         onPress = {
             onPressStart()

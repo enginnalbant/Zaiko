@@ -120,7 +120,11 @@ class ArchitectureValidator(
             "DualAiRuntimeContracts",
             "AiKnowledgeDatabaseEngine",
             "AiGovernanceAndAuditEngine",
-            "ZaikoOperationalAiOrchestrator"
+            "ZaikoOperationalAiOrchestrator",
+            "MultiPlatformSyncEngine",
+            "IntelligentAdaptiveLayoutEngine",
+            "DisplayP3AndOledThemeEngine",
+            "HighFpsAndChoreographyEngine"
         ),
         allowedDatabaseTables = ZaikoFoundationDatabase.ALLOWED_ALL_REGISTERED_TABLES,
         databaseSchemaVersion = ZaikoFoundationDatabase.CURRENT_SCHEMA_VERSION,

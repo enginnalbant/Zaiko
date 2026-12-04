@@ -202,7 +202,7 @@ class MultiPlatformSyncEngine(
         baseServerVersion: Long = 0L,
         explicitIdempotencyKey: String? = null
     ): OutboxSyncItem {
-        val now = clock.nowEpochMillis()
+        val now = clock.nowMs()
         val cid = "cmd_${UUID.randomUUID().toString().take(12)}"
         val ikey = explicitIdempotencyKey ?: "idem_$cid"
         val env = SyncCommandEnvelope(
@@ -296,7 +296,7 @@ class MultiPlatformSyncEngine(
                 )
             }
 
-            val now = clock.nowEpochMillis()
+            val now = clock.nowMs()
             _status.update {
                 it.copy(
                     lastAckedCursor = nextCursor,
@@ -340,7 +340,7 @@ class MultiPlatformSyncEngine(
             outboxItems[idx] = outboxItems[idx].copy(
                 state = next,
                 serverMessageTr = msg,
-                updatedAtMs = clock.nowEpochMillis()
+                updatedAtMs = clock.nowMs()
             )
         }
     }
