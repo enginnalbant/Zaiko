@@ -354,6 +354,44 @@ class AiKnowledgeRepository(
         )
     }
 
+    // --- Safe Derived-Only Rebuild Reset (Section 44.3: preserves audit, learning, feedback, preferences) ---
+
+    suspend fun clearDerivedKnowledgeOnly() {
+        database.withTransaction {
+            dao.clearAllKnowledgeDocuments()
+            dao.clearAllGraphEvidence()
+            dao.clearAllGraphEdges()
+            dao.clearAllGraphNodes()
+        }
+    }
+
+    // --- Versioned Model Packages (Section 38) ---
+
+    suspend fun upsertModelPackage(pkg: AiModelPackageEntity) = dao.upsertModelPackage(pkg)
+    suspend fun listModelPackages(): List<AiModelPackageEntity> = dao.listModelPackages()
+    suspend fun listModelPackagesByRole(agentRole: String): List<AiModelPackageEntity> = dao.listModelPackagesByRole(agentRole)
+    suspend fun getModelPackage(packageId: String): AiModelPackageEntity? = dao.getModelPackage(packageId)
+    suspend fun deleteModelPackage(packageId: String) = dao.deleteModelPackage(packageId)
+
+    // --- Versioned Prompt Layers (Section 40) ---
+
+    suspend fun upsertPromptVersion(prompt: AiPromptVersionEntity) = dao.upsertPromptVersion(prompt)
+    suspend fun listPromptVersionsByScope(scope: String): List<AiPromptVersionEntity> = dao.listPromptVersionsByScope(scope)
+    suspend fun listActivePrompts(): List<AiPromptVersionEntity> = dao.listActivePrompts()
+    suspend fun getPromptVersion(promptId: String, version: Int): AiPromptVersionEntity? =
+        dao.getPromptVersion(promptId, version)
+
+    // --- Durable Multi-Step Workflows & Checkpoints (Section 42) ---
+
+    suspend fun upsertWorkflowTask(task: AiWorkflowTaskEntity) = dao.upsertWorkflowTask(task)
+    suspend fun getWorkflowTask(taskId: String): AiWorkflowTaskEntity? = dao.getWorkflowTask(taskId)
+    suspend fun getWorkflowTaskByIdempotencyKey(idempotencyKey: String): AiWorkflowTaskEntity? =
+        dao.getWorkflowTaskByIdempotencyKey(idempotencyKey)
+    fun observeWorkflowTasks(limit: Int = 25): Flow<List<AiWorkflowTaskEntity>> = dao.observeWorkflowTasks(limit)
+    suspend fun listResumableWorkflowTasks(): List<AiWorkflowTaskEntity> = dao.listResumableWorkflowTasks()
+    suspend fun upsertWorkflowStep(step: AiWorkflowStepEntity) = dao.upsertWorkflowStep(step)
+    suspend fun listWorkflowSteps(taskId: String): List<AiWorkflowStepEntity> = dao.listWorkflowSteps(taskId)
+
     fun close() {
         database.close()
     }

@@ -158,7 +158,40 @@ class AiEvaluationEngine(
             )
         )
 
-        // 7. Audit Chain Integrity (if auditManager wired)
+        // 7. Canonical Section 48.2 Scenarios A-F verification
+        val scenA = nluEngine.parse("Şu an toplam kaç aktif ürünümüz var?", refNowMs)
+        val scenB = nluEngine.parse("Stoku azalan ürünlerin tedarikçilerini ve son satın alma fiyatlarını getir.", refNowMs)
+        val scenC = nluEngine.parse("Kritik ürünler için satın alma taslağı oluştur, en uygun tedarikçileri seç.", refNowMs)
+        val scenD = nluEngine.parse("Bu ürünün minimum stok değeri yanlış, 25 olarak düzelt.", refNowMs)
+        val scenE = nluEngine.parse("İlk üçünden bir rapor oluştur.", refNowMs)
+        val scenF = nluEngine.parse("Geçmiş stok hareketlerini sil.", refNowMs)
+
+        results.add(
+            AiEvaluationCaseResult(
+                caseId = "SCEN_AB_QUERY_AND_SUPPLIER",
+                category = "CANONICAL_48_2",
+                descriptionTr = "Senaryo A/B: Aktif ürün sayısı ve düşük stok tedarikçi/fiyat analizi",
+                passed = scenA.primaryIntent == TurkishAiIntent.REPORT &&
+                    scenB.wantsSupplierPrices &&
+                    scenC.wantsSupplierPrices,
+                detail = "A=${scenA.primaryIntent}, B_sup=${scenB.wantsSupplierPrices}, C_sup=${scenC.wantsSupplierPrices}"
+            )
+        )
+        results.add(
+            AiEvaluationCaseResult(
+                caseId = "SCEN_DEF_CORRECTION_REPORT_REFUSAL",
+                category = "CANONICAL_48_2",
+                descriptionTr = "Senaryo D/E/F: Minimum stok düzeltme (25), ilk üçünden rapor ve geçmiş hareket silme reddi",
+                passed = scenD.actionHint == TurkishActionHint.UPDATE_MINIMUM_STOCK &&
+                    scenD.extractedQuantityMilli == 25_000L &&
+                    scenE.wantsReportFromPrevious &&
+                    scenE.referenceSliceCount == 3 &&
+                    scenF.isDestructiveHistoryDeleteRequest,
+                detail = "D=${scenD.actionHint}:${scenD.extractedQuantityMilli}, E_rep=${scenE.wantsReportFromPrevious}, F_refuse=${scenF.isDestructiveHistoryDeleteRequest}"
+            )
+        )
+
+        // 8. Audit Chain Integrity (if auditManager wired)
         if (auditManager != null) {
             val chain = auditManager.verifyChainIntegrity()
             results.add(

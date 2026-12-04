@@ -31,6 +31,7 @@ import com.example.features.inventory.data.StockAdjustmentCommand
 import com.example.features.inventory.data.StockInCommand
 import com.example.features.inventory.data.StockOutCommand
 import com.example.features.inventory.data.StockTransferCommand
+import com.example.features.inventory.data.UpdateMinimumStockCommand
 import com.example.features.inventory.domain.CreateProductWithOpeningStockUseCase
 import com.example.features.inventory.domain.ExecuteStockAdjustmentUseCase
 import com.example.features.inventory.domain.ExecuteStockInUseCase
@@ -38,6 +39,7 @@ import com.example.features.inventory.domain.ExecuteStockOutUseCase
 import com.example.features.inventory.domain.ExecuteStockTransferUseCase
 import com.example.features.inventory.domain.FixedQuantity
 import com.example.features.inventory.domain.MinorMoneyFormatter
+import com.example.features.inventory.domain.UpdateMinimumStockUseCase
 import kotlinx.coroutines.flow.first
 
 /**
@@ -51,12 +53,13 @@ class InventoryAiModuleProvider(
     private val stockInUseCase: ExecuteStockInUseCase,
     private val stockOutUseCase: ExecuteStockOutUseCase,
     private val stockAdjustmentUseCase: ExecuteStockAdjustmentUseCase,
-    private val stockTransferUseCase: ExecuteStockTransferUseCase
+    private val stockTransferUseCase: ExecuteStockTransferUseCase,
+    private val updateMinimumStockUseCase: UpdateMinimumStockUseCase? = null
 ) : AIModuleProvider {
 
     override val moduleId: String = InventoryModule.MODULE_ID
     override val moduleDisplayNameTr: String = "Stok Yönetimi"
-    override val providerVersion: String = "1.0.0"
+    override val providerVersion: String = "1.1.0"
 
     override fun capabilities(): List<AiCapabilitySpec> = listOf(
         AiCapabilitySpec(
@@ -81,7 +84,7 @@ class InventoryAiModuleProvider(
             type = AiCapabilityType.ANALYZE,
             riskLevel = AiRiskLevel.R1_ADVISORY,
             dataScope = AiDataScope.INVENTORY_CATALOG,
-            description = "Analyze critical/low stock risk, coverage days, and data quality anomalies"
+            description = "Analyze critical/low stock risk, supplier pricing, coverage days, and data quality anomalies"
         ),
         AiCapabilitySpec(
             capabilityId = "inventory.cap.mutate_stock_approved",
@@ -97,7 +100,7 @@ class InventoryAiModuleProvider(
             type = AiCapabilityType.CORRECT,
             riskLevel = AiRiskLevel.R2_LOW_IMPACT_WRITE,
             dataScope = AiDataScope.INVENTORY_CATALOG,
-            description = "Detect inventory anomalies and prepare validated correction drafts"
+            description = "Detect inventory anomalies and prepare validated threshold/record correction drafts"
         )
     )
 
@@ -166,6 +169,15 @@ class InventoryAiModuleProvider(
             requiresApproval = false,
             description = "Detects missing barcodes, unpriced items, missing supplier links, and threshold mismatches"
         ),
+        AiToolSpec(
+            toolId = "tool.inventory.low_stock_suppliers",
+            moduleId = moduleId,
+            toolName = TOOL_GET_LOW_STOCK_SUPPLIERS,
+            riskLevel = AiRiskLevel.R1_ADVISORY,
+            dataScope = AiDataScope.SUPPLIER_RELATIONS,
+            requiresApproval = false,
+            description = "Resolves supplier links, lead times, and last purchase prices for low/critical products with explicit missing-data disclosure"
+        ),
         // Approval-gated write actions
         AiToolSpec(
             toolId = "action.inventory.stock_in",
@@ -216,6 +228,16 @@ class InventoryAiModuleProvider(
             requiresApproval = true,
             requiredParams = setOf("name", "sku"),
             description = "Prepares a new product creation draft executed via CreateProductWithOpeningStockUseCase upon approval"
+        ),
+        AiToolSpec(
+            toolId = "action.inventory.update_minimum_stock",
+            moduleId = moduleId,
+            toolName = ACTION_UPDATE_MINIMUM_STOCK,
+            riskLevel = AiRiskLevel.R2_LOW_IMPACT_WRITE,
+            dataScope = AiDataScope.INVENTORY_CATALOG,
+            requiresApproval = true,
+            requiredParams = setOf("partId", "newMinimumStockMilli"),
+            description = "Prepares a validated minimum-stock threshold correction draft executed via UpdateMinimumStockUseCase upon approval"
         )
     )
 
@@ -268,6 +290,7 @@ class InventoryAiModuleProvider(
             TOOL_GET_RECENT_MOVEMENTS -> handleRecentMovements(overview, request.parameters)
             TOOL_ANALYZE_STOCK_RISK -> handleAnalyzeStockRisk(overview, request.parameters)
             TOOL_DETECT_DATA_ISSUES -> handleDetectDataIssues(overview)
+            TOOL_GET_LOW_STOCK_SUPPLIERS -> handleLowStockSuppliers(overview)
             else -> AppResult.Failure(
                 AppError(
                     code = "UNKNOWN_INVENTORY_TOOL",
@@ -593,6 +616,73 @@ class InventoryAiModuleProvider(
         )
     }
 
+    private suspend fun handleLowStockSuppliers(overview: InventoryOverviewSnapshot): AppResult<AiToolResult> {
+        val lowProducts = overview.products.filter {
+            it.status == StockStatus.OUT_OF_STOCK || it.status == StockStatus.CRITICAL || it.status == StockStatus.LOW
+        }.sortedBy { statusUrgencyRank(it.status) }.take(10)
+
+        val rows = mutableListOf<Map<String, String>>()
+        var missingSupplierCount = 0
+        var missingPriceCount = 0
+
+        for (p in lowProducts) {
+            val detail = queryContract.observeProductDetail(p.partId).first()
+            val bestSupplier = detail?.suppliers?.firstOrNull { it.isPreferred } ?: detail?.suppliers?.firstOrNull()
+            val supplierName = bestSupplier?.companyName ?: p.preferredSupplierName
+            val lastPriceMinor = bestSupplier?.lastPurchasePriceMinor ?: p.referenceUnitCostMinor
+            val currency = bestSupplier?.currencyCode ?: p.currencyCode
+            if (supplierName.isNullOrBlank()) missingSupplierCount++
+            if (lastPriceMinor == null) missingPriceCount++
+
+            val neededMilli = (maxOf(p.targetStockMilli, p.minimumStockMilli) - p.availableMilli).coerceAtLeast(0L)
+            val priceText = lastPriceMinor?.let { MinorMoneyFormatter.format(it, currency) } ?: "Kayıtlı satın alma fiyatı yok (eksik veri)"
+            val supplierText = supplierName ?: "Tedarikçi atanmamış (eksik veri)"
+            val leadText = bestSupplier?.let { " • Teslim süresi: ${it.leadTimeDays} gün" } ?: ""
+
+            rows.add(
+                mapOf(
+                    "partId" to p.partId,
+                    "sku" to p.sku,
+                    "titleTr" to "${p.name} (${statusLabelTr(p.status)})",
+                    "detailTr" to "Tedarikçi: $supplierText • Son Fiyat: $priceText$leadText • Önerilen ikmal: ${FixedQuantity.formatTurkish(neededMilli)} ${p.unitSymbol}",
+                    "severity" to if (p.status == StockStatus.CRITICAL || p.status == StockStatus.OUT_OF_STOCK) "CRITICAL" else "WARNING",
+                    "patternKey" to "supplier_replenishment:${p.sku}"
+                )
+            )
+        }
+
+        val summaryTr = if (lowProducts.isEmpty()) {
+            "Stoku azalan veya kritik düzeyde ürün bulunmuyor."
+        } else {
+            buildString {
+                append("${lowProducts.size} düşük/kritik stoklu ürünün tedarikçi ve son fiyat bilgileri analiz edildi. ")
+                if (missingSupplierCount > 0 || missingPriceCount > 0) {
+                    append("Eksik veri bildirimi: $missingSupplierCount üründe tedarikçi bağlantısı, $missingPriceCount üründe son fiyat kaydı bulunmuyor.")
+                }
+            }
+        }
+
+        return AppResult.Success(
+            AiToolResult(
+                toolName = TOOL_GET_LOW_STOCK_SUPPLIERS,
+                moduleId = moduleId,
+                summaryTr = summaryTr,
+                structuredData = mapOf(
+                    "alerts" to rows,
+                    "products" to lowProducts,
+                    "missingSupplierCount" to missingSupplierCount,
+                    "missingPriceCount" to missingPriceCount
+                ),
+                evidenceSources = listOf(
+                    "zaiko_foundation.db:stock_balance",
+                    "zaiko_foundation.db:supplier",
+                    "zaiko_foundation.db:supplier_part"
+                ),
+                dataTimestampMs = overview.kpis.computedAtMs
+            )
+        )
+    }
+
     override suspend fun prepareActionDraft(request: AiActionRequest): AppResult<AiActionDraftPreview> {
         val overview = queryContract.observeOverview(InventoryFilter()).first()
         val defaultLocation = overview.locations.firstOrNull()
@@ -825,6 +915,42 @@ class InventoryAiModuleProvider(
                 )
             }
 
+            ACTION_UPDATE_MINIMUM_STOCK -> {
+                val partId = request.targetEntityId ?: request.parameters["partId"].orEmpty()
+                val newMinMilli = request.parameters["newMinimumStockMilli"]?.toLongOrNull()
+                if (partId.isBlank() || newMinMilli == null || newMinMilli < 0L) {
+                    return invalidParamError("Minimum stok düzeltme taslağı için seçili ürün ve geçerli yeni eşik değeri gerekli.")
+                }
+                val detail = queryContract.observeProductDetail(partId).first()
+                    ?: return invalidParamError("Ürün bulunamadı: $partId")
+                val p = detail.summary
+                val reason = request.parameters["reason"]?.ifBlank { null } ?: "Zaiko AI onaylı minimum stok düzeltmesi"
+                AppResult.Success(
+                    AiActionDraftPreview(
+                        moduleId = moduleId,
+                        actionType = ACTION_UPDATE_MINIMUM_STOCK,
+                        targetEntityId = p.partId,
+                        riskLevel = AiRiskLevel.R2_LOW_IMPACT_WRITE,
+                        titleTr = "Minimum Stok Düzeltme Taslağı: ${p.name}",
+                        summaryTr = "${p.name} (${p.sku}) minimum stok değeri ${FixedQuantity.formatTurkish(p.minimumStockMilli)} -> ${FixedQuantity.formatTurkish(newMinMilli)} ${p.unitSymbol} olarak düzeltilecek.",
+                        beforeState = mapOf(
+                            "Ürün" to "${p.name} (${p.sku})",
+                            "Mevcut Minimum Stok" to "${FixedQuantity.formatTurkish(p.minimumStockMilli)} ${p.unitSymbol}",
+                            "Kullanılabilir Stok" to "${FixedQuantity.formatTurkish(p.availableMilli)} ${p.unitSymbol}"
+                        ),
+                        afterState = mapOf(
+                            "Yeni Minimum Stok" to "${FixedQuantity.formatTurkish(newMinMilli)} ${p.unitSymbol}",
+                            "Gerekçe" to reason
+                        ),
+                        commandPayload = mapOf(
+                            "partId" to p.partId,
+                            "newMinimumStockMilli" to newMinMilli.toString(),
+                            "reason" to reason
+                        )
+                    )
+                )
+            }
+
             else -> invalidParamError("Desteklenmeyen stok işlem tipi: ${request.actionType}")
         }
     }
@@ -1019,6 +1145,45 @@ class InventoryAiModuleProvider(
                 }
             }
 
+            ACTION_UPDATE_MINIMUM_STOCK -> {
+                val useCase = updateMinimumStockUseCase
+                    ?: return invalidParamError("Minimum stok güncelleme Use Case servisi bağlı değil.")
+                val partId = commandPayload["partId"].orEmpty()
+                val newMinMilli = commandPayload["newMinimumStockMilli"]?.toLongOrNull()
+                    ?: return invalidParamError("Geçerli minimum stok miktarı bulunamadı.")
+                val reason = commandPayload["reason"] ?: "Zaiko AI onaylı minimum stok düzeltmesi"
+                when (
+                    val res = useCase(
+                        UpdateMinimumStockCommand(
+                            partId = partId,
+                            newMinimumStockMilli = newMinMilli,
+                            reason = reason,
+                            idempotencyKey = "ai-$draftId"
+                        )
+                    )
+                ) {
+                    is AppResult.Success -> {
+                        val updated = queryContract.observeProductDetail(partId).first()?.summary
+                        AppResult.Success(
+                            AiActionExecutionOutcome(
+                                draftId = draftId,
+                                moduleId = moduleId,
+                                actionType = actionType,
+                                targetEntityId = partId,
+                                receiptId = "min-${res.value.updatedAtMs}",
+                                summaryTr = "${res.value.sku} minimum stok eşiği ${FixedQuantity.formatTurkish(res.value.previousMinimumStockMilli)} -> ${FixedQuantity.formatTurkish(res.value.newMinimumStockMilli)} olarak güncellendi.",
+                                verifiedPostState = mapOf(
+                                    "SKU" to res.value.sku,
+                                    "Önceki Minimum" to FixedQuantity.formatTurkish(res.value.previousMinimumStockMilli),
+                                    "Doğrulanan Yeni Minimum" to FixedQuantity.formatTurkish(updated?.minimumStockMilli ?: res.value.newMinimumStockMilli)
+                                )
+                            )
+                        )
+                    }
+                    is AppResult.Failure -> res
+                }
+            }
+
             else -> invalidParamError("Bilinmeyen işlem: $actionType")
         }
     }
@@ -1146,12 +1311,14 @@ class InventoryAiModuleProvider(
         const val TOOL_GET_RECENT_MOVEMENTS = "inventory.get_recent_movements"
         const val TOOL_ANALYZE_STOCK_RISK = "inventory.analyze_stock_risk"
         const val TOOL_DETECT_DATA_ISSUES = "inventory.detect_data_issues"
+        const val TOOL_GET_LOW_STOCK_SUPPLIERS = "inventory.low_stock_suppliers"
 
         const val ACTION_STOCK_IN = "inventory.stock_in"
         const val ACTION_STOCK_OUT = "inventory.stock_out"
         const val ACTION_STOCK_ADJUSTMENT = "inventory.stock_adjustment"
         const val ACTION_STOCK_TRANSFER = "inventory.stock_transfer"
         const val ACTION_CREATE_PRODUCT = "inventory.create_product"
+        const val ACTION_UPDATE_MINIMUM_STOCK = "inventory.update_minimum_stock"
 
         fun statusLabelTr(status: StockStatus): String = when (status) {
             StockStatus.HEALTHY -> "Sağlıklı"

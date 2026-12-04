@@ -15,6 +15,8 @@ import com.example.features.inventory.data.StockInCommand
 import com.example.features.inventory.data.StockOperationReceipt
 import com.example.features.inventory.data.StockOutCommand
 import com.example.features.inventory.data.StockTransferCommand
+import com.example.features.inventory.data.UpdateMinimumStockCommand
+import com.example.features.inventory.data.UpdateMinimumStockReceipt
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -74,4 +76,11 @@ class VerifyStockLedgerIntegrityUseCase(
 ) : NoArgUseCase<LedgerIntegrityReport> {
     override suspend operator fun invoke(): AppResult<LedgerIntegrityReport> =
         repository.verifyLedgerIntegrity()
+}
+
+class UpdateMinimumStockUseCase(
+    private val repository: InventoryRepository
+) : UseCase<UpdateMinimumStockCommand, UpdateMinimumStockReceipt> {
+    override suspend operator fun invoke(input: UpdateMinimumStockCommand): AppResult<UpdateMinimumStockReceipt> =
+        repository.updateMinimumStock(input)
 }

@@ -11,21 +11,31 @@ import com.example.core.ai.database.AiDatabaseMigrationRegistry
 import com.example.core.ai.database.AiKnowledgeRepository
 import com.example.core.ai.database.ZaikoAiKnowledgeDatabase
 import com.example.core.ai.evaluation.AiEvaluationEngine
+import com.example.core.ai.gateway.AIModelAdapter
+import com.example.core.ai.gateway.ArchitectureAiModelAdapter
+import com.example.core.ai.gateway.OperationalAiModelAdapter
+import com.example.core.ai.gateway.UnifiedAiGateway
 import com.example.core.ai.governance.AiGovernanceEngine
 import com.example.core.ai.knowledge.AiKnowledgeIndexer
 import com.example.core.ai.knowledge.HybridRetrievalEngine
 import com.example.core.ai.knowledge.KnowledgeQualityManager
 import com.example.core.ai.learning.AiLearningEngine
 import com.example.core.ai.learning.AutonomousMonitoringCoordinator
+import com.example.core.ai.maintenance.AiBackupCoordinator
+import com.example.core.ai.maintenance.AiKnowledgeReconciler
+import com.example.core.ai.model.AiModelManager
 import com.example.core.ai.optimization.OptimizationExecutor
 import com.example.core.ai.orchestrator.DeterministicTurkishResponseAdapter
 import com.example.core.ai.orchestrator.ManualToolExecutor
 import com.example.core.ai.orchestrator.ReasoningPlannerEngine
 import com.example.core.ai.orchestrator.TurkishNluEngine
 import com.example.core.ai.orchestrator.ZaikoAiOrchestrator
+import com.example.core.ai.prompt.DynamicContextAssemblyEngine
+import com.example.core.ai.prompt.PromptManagementEngine
 import com.example.core.ai.runtime.AiRuntimeManager
 import com.example.core.ai.runtime.IsolatedContractAiRuntimeManager
 import com.example.core.ai.supervisor.AiArchitectureSupervisor
+import com.example.core.ai.workflow.DurableWorkflowOrchestrator
 import com.example.core.background.BackgroundTaskEngine
 import com.example.core.background.BackgroundTaskRegistry
 import com.example.core.background.InMemoryTaskSchedulerBackend
@@ -93,6 +103,7 @@ import com.example.features.inventory.domain.ExecuteStockTransferUseCase
 import com.example.features.inventory.domain.ObserveInventoryOverviewUseCase
 import com.example.features.inventory.domain.ObserveProductDetailUseCase
 import com.example.features.inventory.domain.QuickActionRegistry
+import com.example.features.inventory.domain.UpdateMinimumStockUseCase
 import com.example.features.inventory.domain.VerifyStockLedgerIntegrityUseCase
 import com.example.features.inventory.integration.InventoryAiModuleProvider
 import com.example.features.inventory.integration.InventoryModule
@@ -251,8 +262,9 @@ class DependencyContainer(
     val executeStockAdjustmentUseCase = ExecuteStockAdjustmentUseCase(inventoryRepository)
     val executeStockTransferUseCase = ExecuteStockTransferUseCase(inventoryRepository)
     val verifyStockLedgerIntegrityUseCase = VerifyStockLedgerIntegrityUseCase(inventoryRepository)
+    val updateMinimumStockUseCase = UpdateMinimumStockUseCase(inventoryRepository)
 
-    // Phase 5: Dedicated AI Knowledge Database (zaiko_ai.db) & Enterprise On-Device AI Stack
+    // Phase 5: Dedicated AI Knowledge Database (zaiko_ai.db v2) & Complete Enterprise On-Device AI Stack
     val aiDatabaseMigrationRegistry = AiDatabaseMigrationRegistry.defaultRegistry()
     val aiKnowledgeDatabase: ZaikoAiKnowledgeDatabase = ZaikoAiKnowledgeDatabase.build(
         context = appContext,
@@ -265,6 +277,22 @@ class DependencyContainer(
         repository = aiKnowledgeRepository,
         diagnosticsManager = diagnosticsManager
     )
+    val aiModelManager = AiModelManager(
+        aiRepository = aiKnowledgeRepository,
+        auditManager = aiAuditManager
+    )
+    val operationalAiModelAdapter: AIModelAdapter = OperationalAiModelAdapter(aiModelManager)
+    val architectureAiModelAdapter: AIModelAdapter = ArchitectureAiModelAdapter(aiModelManager)
+    val unifiedAiGateway = UnifiedAiGateway(
+        operationalAdapter = operationalAiModelAdapter,
+        architectureAdapter = architectureAiModelAdapter,
+        governanceEngine = aiGovernanceEngine,
+        auditManager = aiAuditManager
+    )
+    val promptManagementEngine = PromptManagementEngine(aiRepository = aiKnowledgeRepository)
+    val dynamicContextAssemblyEngine = DynamicContextAssemblyEngine()
+    val durableWorkflowOrchestrator = DurableWorkflowOrchestrator(aiRepository = aiKnowledgeRepository)
+
     val screenContextRegistry = ScreenContextRegistry()
     val aiCapabilityRegistry = AICapabilityRegistry(aiRepository = aiKnowledgeRepository)
     val inventoryAiModuleProvider = InventoryAiModuleProvider(
@@ -273,7 +301,8 @@ class DependencyContainer(
         stockInUseCase = executeStockInUseCase,
         stockOutUseCase = executeStockOutUseCase,
         stockAdjustmentUseCase = executeStockAdjustmentUseCase,
-        stockTransferUseCase = executeStockTransferUseCase
+        stockTransferUseCase = executeStockTransferUseCase,
+        updateMinimumStockUseCase = updateMinimumStockUseCase
     )
     val applicationDataGateway = ApplicationDataGateway(
         capabilityRegistry = aiCapabilityRegistry,
@@ -298,6 +327,18 @@ class DependencyContainer(
         indexer = aiKnowledgeIndexer
     )
     val knowledgeQualityManager = KnowledgeQualityManager(aiRepository = aiKnowledgeRepository)
+    val aiKnowledgeReconciler = AiKnowledgeReconciler(
+        capabilityRegistry = aiCapabilityRegistry,
+        aiRepository = aiKnowledgeRepository,
+        indexer = aiKnowledgeIndexer,
+        qualityManager = knowledgeQualityManager,
+        eventDispatcher = eventDispatcher
+    )
+    val aiBackupCoordinator = AiBackupCoordinator(
+        sandboxRootDir = appContext.filesDir,
+        aiRepository = aiKnowledgeRepository,
+        auditManager = aiAuditManager
+    )
     val autonomousMonitoringCoordinator = AutonomousMonitoringCoordinator(
         dataGateway = applicationDataGateway,
         aiRepository = aiKnowledgeRepository,
@@ -320,7 +361,11 @@ class DependencyContainer(
         retrievalEngine = hybridRetrievalEngine,
         qualityManager = knowledgeQualityManager,
         learningEngine = aiLearningEngine,
-        modelAdapter = DeterministicTurkishResponseAdapter(runtimeManager = aiRuntimeManager)
+        modelAdapter = DeterministicTurkishResponseAdapter(runtimeManager = aiRuntimeManager),
+        promptEngine = promptManagementEngine,
+        contextAssemblyEngine = dynamicContextAssemblyEngine,
+        workflowOrchestrator = durableWorkflowOrchestrator,
+        unifiedGateway = unifiedAiGateway
     )
     val aiEvaluationEngine = AiEvaluationEngine(
         nluEngine = turkishNluEngine,

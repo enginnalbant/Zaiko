@@ -66,6 +66,7 @@ import com.example.design.theme.ZaikoUiPreferences
 import com.example.design.tokens.ZaikoWindowWidthClass
 import com.example.features.ai.presentation.AiAssistantScreen
 import com.example.features.ai.presentation.AiControlCenterScreen
+import com.example.features.ai.presentation.AiModelAndPerformanceScreen
 import com.example.features.ai.presentation.AiViewModel
 import com.example.features.ai.presentation.KnowledgeCoverageScreen
 import com.example.features.inventory.domain.FixedQuantity
@@ -82,7 +83,8 @@ private enum class FullScreenToolOverlay {
     CORE_INFRASTRUCTURE_CONSOLE,
     AI_ASSISTANT,
     AI_CONTROL_CENTER,
-    AI_KNOWLEDGE_COVERAGE
+    AI_KNOWLEDGE_COVERAGE,
+    AI_MODEL_AND_PERFORMANCE
 }
 
 /**
@@ -200,6 +202,13 @@ private fun ZaikoAppRoot(
 
             FullScreenToolOverlay.AI_KNOWLEDGE_COVERAGE -> {
                 KnowledgeCoverageScreen(
+                    viewModel = aiViewModel,
+                    onBack = { activeOverlay = FullScreenToolOverlay.NONE }
+                )
+            }
+
+            FullScreenToolOverlay.AI_MODEL_AND_PERFORMANCE -> {
+                AiModelAndPerformanceScreen(
                     viewModel = aiViewModel,
                     onBack = { activeOverlay = FullScreenToolOverlay.NONE }
                 )
@@ -342,6 +351,7 @@ private fun ZaikoAppRoot(
                                             onOpenAiAssistant = { activeOverlay = FullScreenToolOverlay.AI_ASSISTANT },
                                             onOpenAiControlCenter = { activeOverlay = FullScreenToolOverlay.AI_CONTROL_CENTER },
                                             onOpenKnowledgeCoverage = { activeOverlay = FullScreenToolOverlay.AI_KNOWLEDGE_COVERAGE },
+                                            onOpenModelAndPerformance = { activeOverlay = FullScreenToolOverlay.AI_MODEL_AND_PERFORMANCE },
                                             onOpenDesignGallery = { activeOverlay = FullScreenToolOverlay.DESIGN_SYSTEM_GALLERY },
                                             onOpenCoreConsole = { activeOverlay = FullScreenToolOverlay.CORE_INFRASTRUCTURE_CONSOLE }
                                         )
@@ -499,6 +509,7 @@ private fun MoreMenuScreen(
     onOpenAiAssistant: () -> Unit,
     onOpenAiControlCenter: () -> Unit,
     onOpenKnowledgeCoverage: () -> Unit,
+    onOpenModelAndPerformance: () -> Unit,
     onOpenDesignGallery: () -> Unit,
     onOpenCoreConsole: () -> Unit
 ) {
@@ -520,7 +531,7 @@ private fun MoreMenuScreen(
                     ZaikoCard(elevated = true) {
                         ZaikoSectionHeader(
                             title = "Zaiko AI Yönetimi ve Bilgi Altyapısı",
-                            subtitle = "Asistan, yetki/kill switch kontrol merkezi, bilgi grafı ve SHA-256 denetim defteri"
+                            subtitle = "Asistan, yetki/kill switch, model yaşam döngüsü, bilgi grafı ve SHA-256 denetim defteri"
                         )
                         ZaikoButton(
                             text = "Zaiko AI Asistanını Aç",
@@ -541,6 +552,13 @@ private fun MoreMenuScreen(
                             onClick = onOpenKnowledgeCoverage,
                             variant = ZaikoButtonVariant.OUTLINED,
                             leadingIcon = ZaikoIcons.Analytics,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        ZaikoButton(
+                            text = "AI Model, Performans ve Yedekleme",
+                            onClick = onOpenModelAndPerformance,
+                            variant = ZaikoButtonVariant.OUTLINED,
+                            leadingIcon = ZaikoIcons.Tune,
                             modifier = Modifier.fillMaxWidth()
                         )
                     }

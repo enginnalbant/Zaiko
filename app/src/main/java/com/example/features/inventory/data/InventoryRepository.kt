@@ -127,6 +127,21 @@ data class StockOperationReceipt(
     val deduplicated: Boolean = false
 )
 
+data class UpdateMinimumStockCommand(
+    val partId: String,
+    val newMinimumStockMilli: Long,
+    val reason: String = "Minimum stok eşiği güncellemesi",
+    val idempotencyKey: String = UUID.randomUUID().toString()
+)
+
+data class UpdateMinimumStockReceipt(
+    val partId: String,
+    val sku: String,
+    val previousMinimumStockMilli: Long,
+    val newMinimumStockMilli: Long,
+    val updatedAtMs: Long
+)
+
 /**
  * Authoritative offline-first Inventory Repository wrapping ZaikoFoundationDatabase.inventoryDao().
  * Enforces ACID Room transactions, immutable StockMovement ledgers, idempotency keys,
@@ -1443,6 +1458,73 @@ class InventoryRepository(
         cal.set(Calendar.MILLISECOND, 0)
         return cal.timeInMillis
     }
+
+    suspend fun updateMinimumStock(cmd: UpdateMinimumStockCommand): AppResult<UpdateMinimumStockReceipt> =
+        withContext(Dispatchers.IO) {
+            if (cmd.newMinimumStockMilli < 0L) {
+                return@withContext AppResult.Failure(
+                    AppError("VALIDATION_NEGATIVE_QUANTITY", repositoryId, "Minimum stok değeri negatif olamaz.")
+                )
+            }
+            runCatching {
+                queryMonitor.measure("update_minimum_stock") {
+                    database.withTransaction {
+                        val part = dao.getPartById(cmd.partId)
+                            ?: throw IllegalArgumentException("PART_NOT_FOUND:${cmd.partId}")
+                        if (part.maximumStockMilli > 0L && cmd.newMinimumStockMilli > part.maximumStockMilli) {
+                            throw IllegalArgumentException("MIN_EXCEEDS_MAX:${cmd.newMinimumStockMilli}>${part.maximumStockMilli}")
+                        }
+                        val now = System.currentTimeMillis()
+                        val previousMin = part.minimumStockMilli
+                        val updatedReorder = if (part.reorderPointMilli > 0L && part.reorderPointMilli < cmd.newMinimumStockMilli) {
+                            cmd.newMinimumStockMilli
+                        } else {
+                            part.reorderPointMilli
+                        }
+                        dao.updatePart(
+                            part.copy(
+                                minimumStockMilli = cmd.newMinimumStockMilli,
+                                reorderPointMilli = updatedReorder,
+                                updatedAtMs = now
+                            )
+                        )
+                        UpdateMinimumStockReceipt(
+                            partId = part.id,
+                            sku = part.sku,
+                            previousMinimumStockMilli = previousMin,
+                            newMinimumStockMilli = cmd.newMinimumStockMilli,
+                            updatedAtMs = now
+                        )
+                    }
+                }
+            }.fold(
+                onSuccess = { receipt ->
+                    eventDispatcher.publish(
+                        CoreEvent.OperationalDomainEvent(
+                            eventType = "INVENTORY_THRESHOLD_UPDATED",
+                            sourceComponent = repositoryId,
+                            entityId = receipt.partId,
+                            attributes = mapOf(
+                                "sku" to receipt.sku,
+                                "previousMinMilli" to receipt.previousMinimumStockMilli,
+                                "newMinMilli" to receipt.newMinimumStockMilli,
+                                "reason" to cmd.reason
+                            )
+                        )
+                    )
+                    AppResult.Success(receipt)
+                },
+                onFailure = { ex ->
+                    AppResult.Failure(
+                        AppError(
+                            code = "INVENTORY_THRESHOLD_UPDATE_FAILED",
+                            component = repositoryId,
+                            technicalMessage = ex.message ?: "Minimum stok güncellenemedi."
+                        )
+                    )
+                }
+            )
+        }
 
     private data class RawCatalogTuple(
         val parts: List<PartEntity>,

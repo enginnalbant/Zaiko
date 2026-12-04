@@ -415,3 +415,108 @@ data class AiAuditEventEntity(
     val entryHash: String,
     val occurredAtMs: Long
 )
+
+/**
+ * Versioned On-Device Model Package Metadata (Section 38.4, added via non-destructive AI_MIGRATION_1_2).
+ * Supports 12-state lifecycle tracking, SHA-256 verification, atomic upgrades, and known-good rollback.
+ */
+@Entity(
+    tableName = "ai_model_package",
+    indices = [
+        Index(value = ["agentRole", "isActive"]),
+        Index(value = ["modelId", "version"], unique = true)
+    ]
+)
+data class AiModelPackageEntity(
+    @PrimaryKey val packageId: String,
+    val modelId: String,
+    val agentRole: String,
+    val version: String,
+    val licenseId: String,
+    val sha256Checksum: String,
+    val runtimeCompatibility: String,
+    val quantization: String,
+    val tokenizerVersion: String,
+    val chatTemplateVersion: String,
+    val toolCallingCompatible: Boolean,
+    val storageSizeBytes: Long,
+    val lifecycleState: String,
+    val verificationStatus: String, // PENDING, VERIFIED, FAILED
+    val isActive: Boolean,
+    val isPreviousKnownGood: Boolean,
+    val installedAtMs: Long,
+    val updatedAtMs: Long
+)
+
+/**
+ * Versioned Prompt Layer Registry (Section 40.4, added via non-destructive AI_MIGRATION_1_2).
+ * Untested/unapproved prompt versions may never silently replace active production instructions.
+ */
+@Entity(
+    tableName = "ai_prompt_version",
+    indices = [
+        Index(value = ["scope", "isActive"]),
+        Index(value = ["promptId", "version"], unique = true)
+    ]
+)
+data class AiPromptVersionEntity(
+    @PrimaryKey val recordId: String,
+    val promptId: String,
+    val version: Int,
+    val scope: String,
+    val content: String,
+    val author: String,
+    val approvalStatus: String, // DRAFT, EVALUATED, APPROVED, REJECTED
+    val evaluationPassed: Boolean,
+    val isActive: Boolean,
+    val createdAtMs: Long,
+    val updatedAtMs: Long
+)
+
+/**
+ * Durable Multi-Step AI Workflow Task (Section 42.1-42.4, added via non-destructive AI_MIGRATION_1_2).
+ * Survives process restart, app close, and model unload with strict idempotencyKey enforcement.
+ */
+@Entity(
+    tableName = "ai_workflow_task",
+    indices = [
+        Index(value = ["state", "updatedAtMs"]),
+        Index(value = ["idempotencyKey"], unique = true)
+    ]
+)
+data class AiWorkflowTaskEntity(
+    @PrimaryKey val taskId: String,
+    val userId: String,
+    val conversationId: String?,
+    val objectiveTr: String,
+    val planJson: String,
+    val permissionsSnapshot: String,
+    val state: String, // CREATED..COMPLETED
+    val retryCount: Int = 0,
+    val failureReason: String? = null,
+    val resultReferenceJson: String = "{}",
+    val idempotencyKey: String,
+    val createdAtMs: Long,
+    val updatedAtMs: Long,
+    val completedAtMs: Long? = null
+)
+
+/**
+ * Durable Execution Checkpoint per Workflow Step (Section 42.3).
+ */
+@Entity(
+    tableName = "ai_workflow_step",
+    indices = [Index(value = ["taskId", "stepOrder"])]
+)
+data class AiWorkflowStepEntity(
+    @PrimaryKey val stepRecordId: String,
+    val taskId: String,
+    val stepId: String,
+    val stepOrder: Int,
+    val dependsOnJson: String,
+    val toolOrActionName: String,
+    val state: String, // PENDING, RUNNING, COMPLETED, WAITING_APPROVAL, FAILED, SKIPPED
+    val checkpointJson: String = "{}",
+    val errorCode: String? = null,
+    val updatedAtMs: Long
+)

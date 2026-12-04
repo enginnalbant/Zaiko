@@ -120,7 +120,7 @@ class AiKnowledgeGraphRobolectricTest {
 
         val metrics = container.aiKnowledgeRepository.collectMetricsSnapshot()
         assertTrue("Expected superseded historical edge preserved", metrics.totalGraphEdgeCount > metrics.activeGraphEdgeCount)
-        assertEquals(19, ZaikoAiKnowledgeDatabase.REGISTERED_AI_TABLES.size)
+        assertEquals(23, ZaikoAiKnowledgeDatabase.REGISTERED_AI_TABLES.size)
     }
 
     @Test

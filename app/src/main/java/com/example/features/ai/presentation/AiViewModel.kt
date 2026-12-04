@@ -8,13 +8,17 @@ import com.example.core.ai.access.ModuleAiCoverageSummary
 import com.example.core.ai.access.ScreenContext
 import com.example.core.ai.database.AiActionDraftEntity
 import com.example.core.ai.database.AiAuditEventEntity
+import com.example.core.ai.database.AiWorkflowTaskEntity
 import com.example.core.ai.database.AuditChainVerificationResult
 import com.example.core.ai.evaluation.AiEvaluationReport
+import com.example.core.ai.gateway.AiPerformanceMetrics
 import com.example.core.ai.governance.AiGovernanceState
 import com.example.core.ai.governance.AiPermissionLevel
 import com.example.core.ai.governance.ZaikoUserRole
 import com.example.core.ai.knowledge.KnowledgeHealthReport
 import com.example.core.ai.learning.AiLearningEngine
+import com.example.core.ai.maintenance.AiBackupManifest
+import com.example.core.ai.model.ModelSlotSummary
 import com.example.core.ai.orchestrator.ZaikoAiResponse
 import com.example.core.ai.supervisor.SupervisorAnalysisReport
 import com.example.core.common.AppResult
@@ -37,13 +41,17 @@ data class AiWorkspaceUiState(
     val draftStatusesById: Map<String, AiActionDraftEntity> = emptyMap(),
     val supervisorAiReport: SupervisorAnalysisReport? = null,
     val evaluationReport: AiEvaluationReport? = null,
+    val performanceMetrics: AiPerformanceMetrics = AiPerformanceMetrics(),
+    val modelSlotSummaries: List<ModelSlotSummary> = emptyList(),
+    val workflowTasks: List<AiWorkflowTaskEntity> = emptyList(),
+    val lastBackupManifest: AiBackupManifest? = null,
     val statusBannerTr: String? = null
 )
 
 /**
  * Presentation ViewModel for Zaiko Intelligence Assistant, AI Control Center,
- * and Knowledge Coverage & Health Dashboard.
- * Strictly communicates via orchestrator, gateways, governance engine, and quality manager.
+ * Knowledge Coverage & Health Dashboard, and AI Model & Performance Console.
+ * Strictly communicates via orchestrator, gateways, governance engine, model manager, and quality manager.
  */
 class AiViewModel(
     private val container: DependencyContainer
@@ -53,7 +61,8 @@ class AiViewModel(
         AiWorkspaceUiState(
             activeScreenContext = container.screenContextRegistry.current.value,
             governanceState = container.aiGovernanceEngine.state.value,
-            moduleCoverage = container.aiCapabilityRegistry.coverage.value
+            moduleCoverage = container.aiCapabilityRegistry.coverage.value,
+            performanceMetrics = container.unifiedAiGateway.metrics.value
         )
     )
     val uiState: StateFlow<AiWorkspaceUiState> = _uiState.asStateFlow()
@@ -84,6 +93,16 @@ class AiViewModel(
                 _uiState.update { state ->
                     state.copy(draftStatusesById = drafts.associateBy { it.draftId })
                 }
+            }
+        }
+        viewModelScope.launch {
+            container.unifiedAiGateway.metrics.collect { metrics ->
+                _uiState.update { it.copy(performanceMetrics = metrics) }
+            }
+        }
+        viewModelScope.launch {
+            container.durableWorkflowOrchestrator.observeTasks(limit = 20).collect { tasks ->
+                _uiState.update { it.copy(workflowTasks = tasks) }
             }
         }
         refreshKnowledgeHealth()
@@ -286,6 +305,91 @@ class AiViewModel(
                     knowledgeHealth = health,
                     supervisorAiReport = supReport
                 )
+            }
+        }
+    }
+
+    fun refreshModelAndRuntimeDashboard() {
+        viewModelScope.launch {
+            val slots = container.aiModelManager.listSlotSummaries()
+            _uiState.update { it.copy(modelSlotSummaries = slots) }
+            refreshKnowledgeHealth()
+        }
+    }
+
+    fun unloadModel(role: com.example.core.ai.runtime.AiAgentRole) {
+        viewModelScope.launch {
+            container.aiModelManager.unload(role)
+            val slots = container.aiModelManager.listSlotSummaries()
+            _uiState.update {
+                it.copy(
+                    modelSlotSummaries = slots,
+                    statusBannerTr = "${role.roleId} modeli bellekten kaldırıldı; deterministik mod aktif."
+                )
+            }
+        }
+    }
+
+    fun rollbackModel(role: com.example.core.ai.runtime.AiAgentRole) {
+        viewModelScope.launch {
+            val msg = when (val res = container.aiModelManager.rollbackToPreviousVersion(role)) {
+                is AppResult.Success -> "Model bilinen iyi sürüme geri alındı (${res.value.version})."
+                is AppResult.Failure -> res.error.technicalMessage
+            }
+            val slots = container.aiModelManager.listSlotSummaries()
+            _uiState.update { it.copy(modelSlotSummaries = slots, statusBannerTr = msg) }
+        }
+    }
+
+    fun removeModelPackage(packageId: String) {
+        viewModelScope.launch {
+            val msg = when (val res = container.aiModelManager.removeModelPackage(packageId)) {
+                is AppResult.Success -> "İsteğe bağlı model paketi kaldırıldı. Stok verileri ve denetim kayıtları korundu."
+                is AppResult.Failure -> res.error.technicalMessage
+            }
+            val slots = container.aiModelManager.listSlotSummaries()
+            _uiState.update { it.copy(modelSlotSummaries = slots, statusBannerTr = msg) }
+        }
+    }
+
+    fun reconcileKnowledgeFromOutbox() {
+        viewModelScope.launch {
+            val rep = container.aiKnowledgeReconciler.reconcileFromOutboxAndSources()
+            _uiState.update {
+                it.copy(
+                    statusBannerTr = "Outbox eşitleme tamamlandı: ${rep.processedOutboxCount} olay işlendi, ${rep.checkedSourceEntities} kaynak doğrulandı."
+                )
+            }
+            refreshKnowledgeHealth()
+        }
+    }
+
+    fun safeRebuildDerivedKnowledge() {
+        viewModelScope.launch {
+            val rep = container.aiKnowledgeReconciler.safeRebuildDerivedKnowledge()
+            _uiState.update {
+                it.copy(
+                    statusBannerTr = "Türetilmiş AI indeksi yeniden kuruldu (${rep.rebuiltDocuments} belge). ${rep.preservedAuditCount} denetim kaydı ve öğrenme geçmişi korundu."
+                )
+            }
+            refreshKnowledgeHealth()
+        }
+    }
+
+    fun createVerifiedAiBackup() {
+        viewModelScope.launch {
+            when (val res = container.aiBackupCoordinator.createVerifiedBackup()) {
+                is AppResult.Success -> {
+                    _uiState.update {
+                        it.copy(
+                            lastBackupManifest = res.value,
+                            statusBannerTr = "Doğrulanmış AI yedeği oluşturuldu (${res.value.backupId} • SHA-256 doğrulandı)."
+                        )
+                    }
+                }
+                is AppResult.Failure -> {
+                    _uiState.update { it.copy(statusBannerTr = res.error.technicalMessage) }
+                }
             }
         }
     }

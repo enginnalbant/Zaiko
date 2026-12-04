@@ -94,9 +94,107 @@ class AiDatabaseMigrationRegistry(
     }
 
     companion object {
+        val AI_MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `ai_model_package` (
+                        `packageId` TEXT NOT NULL,
+                        `modelId` TEXT NOT NULL,
+                        `agentRole` TEXT NOT NULL,
+                        `version` TEXT NOT NULL,
+                        `licenseId` TEXT NOT NULL,
+                        `sha256Checksum` TEXT NOT NULL,
+                        `runtimeCompatibility` TEXT NOT NULL,
+                        `quantization` TEXT NOT NULL,
+                        `tokenizerVersion` TEXT NOT NULL,
+                        `chatTemplateVersion` TEXT NOT NULL,
+                        `toolCallingCompatible` INTEGER NOT NULL,
+                        `storageSizeBytes` INTEGER NOT NULL,
+                        `lifecycleState` TEXT NOT NULL,
+                        `verificationStatus` TEXT NOT NULL,
+                        `isActive` INTEGER NOT NULL,
+                        `isPreviousKnownGood` INTEGER NOT NULL,
+                        `installedAtMs` INTEGER NOT NULL,
+                        `updatedAtMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`packageId`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_ai_model_package_agentRole_isActive` ON `ai_model_package` (`agentRole`, `isActive`)")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_ai_model_package_modelId_version` ON `ai_model_package` (`modelId`, `version`)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `ai_prompt_version` (
+                        `recordId` TEXT NOT NULL,
+                        `promptId` TEXT NOT NULL,
+                        `version` INTEGER NOT NULL,
+                        `scope` TEXT NOT NULL,
+                        `content` TEXT NOT NULL,
+                        `author` TEXT NOT NULL,
+                        `approvalStatus` TEXT NOT NULL,
+                        `evaluationPassed` INTEGER NOT NULL,
+                        `isActive` INTEGER NOT NULL,
+                        `createdAtMs` INTEGER NOT NULL,
+                        `updatedAtMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`recordId`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_ai_prompt_version_scope_isActive` ON `ai_prompt_version` (`scope`, `isActive`)")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_ai_prompt_version_promptId_version` ON `ai_prompt_version` (`promptId`, `version`)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `ai_workflow_task` (
+                        `taskId` TEXT NOT NULL,
+                        `userId` TEXT NOT NULL,
+                        `conversationId` TEXT,
+                        `objectiveTr` TEXT NOT NULL,
+                        `planJson` TEXT NOT NULL,
+                        `permissionsSnapshot` TEXT NOT NULL,
+                        `state` TEXT NOT NULL,
+                        `retryCount` INTEGER NOT NULL,
+                        `failureReason` TEXT,
+                        `resultReferenceJson` TEXT NOT NULL,
+                        `idempotencyKey` TEXT NOT NULL,
+                        `createdAtMs` INTEGER NOT NULL,
+                        `updatedAtMs` INTEGER NOT NULL,
+                        `completedAtMs` INTEGER,
+                        PRIMARY KEY(`taskId`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_ai_workflow_task_state_updatedAtMs` ON `ai_workflow_task` (`state`, `updatedAtMs`)")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_ai_workflow_task_idempotencyKey` ON `ai_workflow_task` (`idempotencyKey`)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `ai_workflow_step` (
+                        `stepRecordId` TEXT NOT NULL,
+                        `taskId` TEXT NOT NULL,
+                        `stepId` TEXT NOT NULL,
+                        `stepOrder` INTEGER NOT NULL,
+                        `dependsOnJson` TEXT NOT NULL,
+                        `toolOrActionName` TEXT NOT NULL,
+                        `state` TEXT NOT NULL,
+                        `checkpointJson` TEXT NOT NULL,
+                        `errorCode` TEXT,
+                        `updatedAtMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`stepRecordId`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_ai_workflow_step_taskId_stepOrder` ON `ai_workflow_step` (`taskId`, `stepOrder`)")
+            }
+        }
+
         fun defaultRegistry(): AiDatabaseMigrationRegistry = AiDatabaseMigrationRegistry(
             allowDestructiveFallback = false
-        )
+        ).apply {
+            register(AI_MIGRATION_1_2)
+        }
     }
 }
 
@@ -120,7 +218,11 @@ class AiDatabaseMigrationRegistry(
         AiLearningPatternEntity::class,
         AiForecastEvaluationEntity::class,
         AiActionDraftEntity::class,
-        AiAuditEventEntity::class
+        AiAuditEventEntity::class,
+        AiModelPackageEntity::class,
+        AiPromptVersionEntity::class,
+        AiWorkflowTaskEntity::class,
+        AiWorkflowStepEntity::class
     ],
     version = ZaikoAiKnowledgeDatabase.CURRENT_SCHEMA_VERSION,
     exportSchema = false
@@ -130,7 +232,7 @@ abstract class ZaikoAiKnowledgeDatabase : RoomDatabase() {
 
     companion object {
         const val DATABASE_NAME = "zaiko_ai.db"
-        const val CURRENT_SCHEMA_VERSION = 1
+        const val CURRENT_SCHEMA_VERSION = 2
 
         val REGISTERED_AI_TABLES = setOf(
             "ai_model_registry",
@@ -151,7 +253,11 @@ abstract class ZaikoAiKnowledgeDatabase : RoomDatabase() {
             "ai_learning_pattern",
             "ai_forecast_evaluation",
             "ai_action_draft",
-            "ai_audit_event"
+            "ai_audit_event",
+            "ai_model_package",
+            "ai_prompt_version",
+            "ai_workflow_task",
+            "ai_workflow_step"
         )
 
         fun build(

@@ -186,6 +186,7 @@ class StartupCoordinator(
                             )
                         )
                     }
+                    container.promptManagementEngine.seedDefaultsIfEmpty()
                     container.aiCapabilityRegistry.syncRegistriesToDatabase()
                     container.aiKnowledgeIndexer.startEventSubscription()
                     container.aiKnowledgeIndexer.rebuildAllModules()

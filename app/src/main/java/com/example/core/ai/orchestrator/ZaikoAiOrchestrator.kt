@@ -14,6 +14,9 @@ import com.example.core.ai.database.AiKnowledgeRepository
 import com.example.core.ai.database.AiMemoryRecordEntity
 import com.example.core.ai.database.GraphNodeEntity
 import com.example.core.ai.database.GraphTraversalNeighbor
+import com.example.core.ai.gateway.AIInferenceRequest
+import com.example.core.ai.gateway.AiRequestPriority
+import com.example.core.ai.gateway.UnifiedAiGateway
 import com.example.core.ai.governance.AiGovernanceEngine
 import com.example.core.ai.governance.AiRiskLevel
 import com.example.core.ai.governance.PromptInjectionGuard
@@ -22,13 +25,21 @@ import com.example.core.ai.knowledge.HybridRetrievalEngine
 import com.example.core.ai.knowledge.KnowledgeHealthReport
 import com.example.core.ai.knowledge.KnowledgeQualityManager
 import com.example.core.ai.learning.AiLearningEngine
+import com.example.core.ai.prompt.ContextCandidateItem
+import com.example.core.ai.prompt.ContextLayerType
+import com.example.core.ai.prompt.ContextSourceAuthority
+import com.example.core.ai.prompt.ContextTokenBudget
+import com.example.core.ai.prompt.DynamicContextAssemblyEngine
+import com.example.core.ai.prompt.PromptManagementEngine
 import com.example.core.ai.runtime.AiAgentRole
 import com.example.core.ai.runtime.AiRuntimeManager
+import com.example.core.ai.workflow.DurableWorkflowOrchestrator
+import com.example.core.ai.workflow.WorkflowStepState
+import com.example.core.ai.workflow.WorkflowTaskState
 import com.example.core.common.AppResult
 import com.example.core.common.CoreJson
 import com.example.features.inventory.api.ProductStockSummary
 import com.example.features.inventory.api.StockMovementRecord
-import com.example.features.inventory.domain.FixedQuantity
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -109,11 +120,24 @@ class DeterministicTurkishResponseAdapter(
 }
 
 /**
- * Verifies generated responses against authoritative tool outputs before presenting them.
+ * Structured Evidence Reference per Blueprint Section 43.2.
+ */
+data class EvidenceReference(
+    val sourceType: String,
+    val entityId: String,
+    val calculationReference: String? = null,
+    val dataFreshness: String = "current"
+)
+
+/**
+ * Verifies generated responses against authoritative tool outputs, evidence references,
+ * and contradiction rules (Blueprint Section 43).
  */
 data class VerificationReport(
     val verified: Boolean,
     val evidenceSources: List<String>,
+    val structuredEvidence: List<EvidenceReference> = emptyList(),
+    val contradictionDetected: Boolean = false,
     val noteTr: String
 )
 
@@ -122,11 +146,14 @@ class ResponseVerificationEngine {
         responseText: String,
         evidenceSources: List<String>,
         hasDraft: Boolean,
-        hasError: Boolean
+        hasError: Boolean,
+        structuredEvidence: List<EvidenceReference> = emptyList(),
+        authoritativeConflictDetected: Boolean = false
     ): VerificationReport {
-        val hasEvidence = evidenceSources.isNotEmpty() || hasDraft
+        val hasEvidence = evidenceSources.isNotEmpty() || hasDraft || structuredEvidence.isNotEmpty()
         val verified = responseText.isNotBlank() && (hasEvidence || hasError)
         val noteTr = when {
+            authoritativeConflictDetected -> "Önbellek çelişkisi tespit edildi; yetkili canlı veritabanı esas alınarak yeniden doğrulandı."
             hasError && !hasEvidence -> "Güvenlik veya yetki kontrolü sonucu yanıtlandı."
             hasEvidence -> "Yetkili yerel veritabanı kayıtlarıyla doğrulandı (${evidenceSources.distinct().size} kaynak)."
             else -> "Kısıtlı bağlam ile yanıtlandı."
@@ -134,6 +161,8 @@ class ResponseVerificationEngine {
         return VerificationReport(
             verified = verified,
             evidenceSources = evidenceSources.distinct(),
+            structuredEvidence = structuredEvidence,
+            contradictionDetected = authoritativeConflictDetected,
             noteTr = noteTr
         )
     }
@@ -202,6 +231,8 @@ data class ZaikoAiResponse(
     val plan: AiExecutionPlan?,
     val cards: List<AiResponseCard>,
     val evidenceSources: List<String>,
+    val structuredEvidence: List<EvidenceReference> = emptyList(),
+    val workflowTaskId: String? = null,
     val verified: Boolean,
     val verificationNoteTr: String,
     val blockedBySecurityOrGovernance: Boolean = false,
@@ -221,8 +252,9 @@ data class ConversationWorkingContext(
 /**
  * Central Zaiko Operational AI Orchestrator (`Zaiko Intelligence`).
  * Coordinates Turkish NLU -> Reference Resolution -> Governance & Prompt-Injection Checks ->
- * Multi-Step DAG Planning -> Manual Tool Execution -> 4-Layer Hybrid Retrieval ->
- * Self-Verification -> Persistence in `zaiko_ai.db`.
+ * Versioned Prompt & Dynamic Context Assembly -> Durable Multi-Step DAG Planning & Checkpoints ->
+ * Manual Tool Execution -> 4-Layer Hybrid Retrieval -> Unified AI Gateway ->
+ * Evidence-Based Verification -> Persistence in `zaiko_ai.db`.
  */
 class ZaikoAiOrchestrator(
     private val governanceEngine: AiGovernanceEngine,
@@ -237,6 +269,10 @@ class ZaikoAiOrchestrator(
     private val learningEngine: AiLearningEngine,
     private val modelAdapter: OnDeviceModelAdapter = DeterministicTurkishResponseAdapter(),
     private val verificationEngine: ResponseVerificationEngine = ResponseVerificationEngine(),
+    private val promptEngine: PromptManagementEngine? = null,
+    private val contextAssemblyEngine: DynamicContextAssemblyEngine? = null,
+    private val workflowOrchestrator: DurableWorkflowOrchestrator? = null,
+    private val unifiedGateway: UnifiedAiGateway? = null,
     private val timeProviderMs: () -> Long = { System.currentTimeMillis() }
 ) {
     private val _workingContext = MutableStateFlow(
@@ -340,27 +376,70 @@ class ZaikoAiOrchestrator(
 
         // 3. Turkish NLU & Multi-Turn / Screen Context Entity Resolution
         val parsed = nluEngine.parse(userMessage, now)
+
+        // 3a. Scenario F Guard: Historical stock movements are immutable and can NEVER be deleted by AI
+        if (parsed.isDestructiveHistoryDeleteRequest) {
+            auditManager.logEvent(
+                eventType = "AI_DESTRUCTIVE_HISTORY_DELETE_REFUSED",
+                actorRole = actorRole,
+                agentRole = AiAgentRole.OPERATIONAL_AI,
+                moduleId = "inventory",
+                toolOrActionName = "delete_stock_movement_history",
+                decision = AiAuditManager.DECISION_SECURITY_BLOCKED,
+                riskLevel = AiRiskLevel.R4_CRITICAL_MUTATION,
+                detail = "IMMUTABLE_STOCK_LEDGER_PROTECTED"
+            )
+            return finalizeResponse(
+                conversationId = ctx.conversationId,
+                userMessage = userMessage,
+                assistantMessageTr = "Geçmiş stok hareketleri değişmez (immutable) denetim defterinin parçasıdır ve yapay zeka aracılığıyla silinemez. Hatalı bir bakiye varsa yetkili 'Stok Düzeltme (Sayım)' veya onaylı ters kayıt iş akışını kullanabilirsiniz.",
+                intent = TurkishAiIntent.EXECUTION,
+                plan = null,
+                cards = emptyList(),
+                evidenceSources = listOf("policy:IMMUTABLE_STOCK_MOVEMENT_LEDGER"),
+                blocked = true,
+                blockReasonCode = "IMMUTABLE_STOCK_HISTORY_DELETE_REFUSED",
+                now = now
+            )
+        }
+
         val (resolvedTargetId, resolvedListIds) = resolveTargetEntities(parsed, ctx, screen.selectedEntityId)
 
-        // 4. Build Validated Multi-Step DAG Plan
+        // 4. Build Validated Multi-Step DAG Plan & Persist Durable Workflow Task (Section 42)
         val plan = plannerEngine.buildPlan(
             parsed = parsed,
             resolvedTargetPartId = resolvedTargetId,
             resolvedReferencePartIds = resolvedListIds
         )
+        val workflowTask = workflowOrchestrator?.createOrDeduplicateTask(
+            userId = actorRole.code,
+            conversationId = ctx.conversationId,
+            objectiveTr = userMessage.take(120),
+            plan = plan,
+            governanceState = govState
+        )?.first
+        workflowTask?.let {
+            workflowOrchestrator?.transitionTaskState(it.taskId, WorkflowTaskState.EXECUTING)
+        }
 
-        // 5. Execute Plan Steps Manually in Order
+        // 5. Execute Plan Steps Manually in Order with Step Checkpoints
         val cards = mutableListOf<AiResponseCard>()
         val stepSummaries = mutableListOf<String>()
         val evidenceSources = mutableListOf<String>()
+        val structuredEvidence = mutableListOf<EvidenceReference>()
+        val contextCandidates = mutableListOf<ContextCandidateItem>()
         val errorMessages = mutableListOf<String>()
         var discoveredProducts: List<ProductStockSummary> = emptyList()
+        val aggregatedReportProducts = mutableListOf<ProductStockSummary>()
         var preparedDraft: AiActionDraftEntity? = null
         var conflictNote: String? = null
         var blockedByGov = false
         var blockCode: String? = null
 
         for (step in plan.steps) {
+            workflowTask?.let {
+                workflowOrchestrator?.recordStepCheckpoint(it.taskId, step.stepId, WorkflowStepState.RUNNING)
+            }
             when (step.kind) {
                 PlanStepKind.SYSTEM_HEALTH_CHECK -> {
                     val health = qualityManager.evaluateHealth()
@@ -373,9 +452,14 @@ class ZaikoAiOrchestrator(
                     )
                     evidenceSources.add("zaiko_ai.db:knowledge_index_state")
                     evidenceSources.add("zaiko_ai.db:ai_audit_event")
+                    structuredEvidence.add(EvidenceReference("ai_knowledge_health", "zaiko_ai.db", "HEALTH_EVAL", "current"))
+                    workflowTask?.let {
+                        workflowOrchestrator?.recordStepCheckpoint(it.taskId, step.stepId, WorkflowStepState.COMPLETED, mapOf("status" to health.overallStatusCode))
+                    }
                 }
 
                 PlanStepKind.READ_TOOL -> {
+                    val toolStartNs = System.nanoTime()
                     val effectiveParams = step.parameters.toMutableMap()
                     if (step.toolOrActionName == "inventory.get_product_details" && effectiveParams["partId"].isNullOrBlank()) {
                         discoveredProducts.firstOrNull()?.partId?.let { effectiveParams["partId"] = it }
@@ -391,19 +475,42 @@ class ZaikoAiOrchestrator(
                         )
                     ) {
                         is AppResult.Success -> {
+                            unifiedGateway?.recordToolDuration(((System.nanoTime() - toolStartNs) / 1_000_000L).coerceAtLeast(1L))
                             val toolOut = res.value
                             stepSummaries.add(toolOut.summaryTr)
                             evidenceSources.addAll(toolOut.evidenceSources)
+                            structuredEvidence.add(
+                                EvidenceReference(
+                                    sourceType = step.toolOrActionName,
+                                    entityId = effectiveParams["partId"] ?: step.moduleId,
+                                    calculationReference = plan.planId,
+                                    dataFreshness = "current"
+                                )
+                            )
+                            contextCandidates.add(
+                                ContextCandidateItem(
+                                    id = "exec_${step.stepId}",
+                                    layer = ContextLayerType.EXECUTION,
+                                    authority = ContextSourceAuthority.AUTHORITATIVE_SQL,
+                                    exactEntityMatch = !effectiveParams["partId"].isNullOrBlank(),
+                                    freshnessScore = 1.0,
+                                    isUntrustedData = false,
+                                    sourceLabel = step.toolOrActionName,
+                                    content = toolOut.summaryTr
+                                )
+                            )
 
                             val prods = toolOut.structuredData["products"] as? List<ProductStockSummary>
                             if (!prods.isNullOrEmpty()) {
-                                val sliced = if (parsed.referenceSliceCount != null && parsed.referenceType == TurkishReferenceType.TOP_N_FROM_PREVIOUS) {
+                                val sliced = if (parsed.referenceSliceCount != null && parsed.referenceType == TurkishReferenceType.TOP_N_FROM_PREVIOUS && !parsed.wantsReportFromPrevious) {
                                     prods.take(parsed.referenceSliceCount)
                                 } else {
                                     prods
                                 }
                                 discoveredProducts = sliced
-                                if (step.toolOrActionName != "inventory.get_summary") {
+                                if (parsed.wantsReportFromPrevious) {
+                                    aggregatedReportProducts.addAll(sliced)
+                                } else if (step.toolOrActionName != "inventory.get_summary") {
                                     cards.add(
                                         AiResponseCard.ProductListCard(
                                             titleTr = cardTitleForTool(step.toolOrActionName, sliced.size),
@@ -427,10 +534,10 @@ class ZaikoAiOrchestrator(
                                 }
                                 cards.add(
                                     AiResponseCard.AlertListCard(
-                                        titleTr = if (step.toolOrActionName == "inventory.detect_data_issues") {
-                                            "Tespit Edilen Veri Tutarsızlıkları (${alertItems.size})"
-                                        } else {
-                                            "Stok Risk Analizi (${alertItems.size})"
+                                        titleTr = when (step.toolOrActionName) {
+                                            "inventory.detect_data_issues" -> "Tespit Edilen Veri Tutarsızlıkları (${alertItems.size})"
+                                            "inventory.low_stock_suppliers" -> "Tedarikçi ve Son Fiyat Analizi (${alertItems.size})"
+                                            else -> "Stok Risk Analizi (${alertItems.size})"
                                         },
                                         alerts = alertItems
                                     )
@@ -447,6 +554,9 @@ class ZaikoAiOrchestrator(
                                     )
                                 )
                             }
+                            workflowTask?.let {
+                                workflowOrchestrator?.recordStepCheckpoint(it.taskId, step.stepId, WorkflowStepState.COMPLETED, mapOf("sources" to toolOut.evidenceSources.size))
+                            }
                         }
 
                         is AppResult.Failure -> {
@@ -455,11 +565,15 @@ class ZaikoAiOrchestrator(
                                 blockedByGov = true
                                 blockCode = res.error.code
                             }
+                            workflowTask?.let {
+                                workflowOrchestrator?.recordStepCheckpoint(it.taskId, step.stepId, WorkflowStepState.FAILED, errorCode = res.error.code)
+                            }
                         }
                     }
                 }
 
                 PlanStepKind.HYBRID_GRAPH_RETRIEVAL -> {
+                    val retStartNs = System.nanoTime()
                     val focusPartId = step.parameters["partId"] ?: discoveredProducts.firstOrNull()?.partId
                     val retrieval: HybridRetrievalBundle = retrievalEngine.retrieve(
                         query = step.parameters["query"].orEmpty().ifBlank { parsed.extractedSearchTerms },
@@ -467,6 +581,7 @@ class ZaikoAiOrchestrator(
                         focusEntityId = focusPartId,
                         maxGraphHops = 2
                     )
+                    unifiedGateway?.recordRetrievalDuration(((System.nanoTime() - retStartNs) / 1_000_000L).coerceAtLeast(1L))
                     evidenceSources.addAll(retrieval.usedLayers)
                     if (retrieval.authoritativeConflictDetected) {
                         conflictNote = retrieval.conflictResolutionNoteTr
@@ -483,8 +598,12 @@ class ZaikoAiOrchestrator(
                             )
                         )
                         stepSummaries.add("$centerLabel için bilgi grafında ${retrieval.graphNeighbors.size} doğrulanmış ilişki bulundu.")
+                        structuredEvidence.add(EvidenceReference("knowledge_graph", focusPartId ?: centerLabel, "GRAPH_BFS_2HOP", "current"))
                     } else {
                         stepSummaries.add("Bilgi grafında bu kayıt için henüz bağlı ilişki bulunamadı; bilgi indeksini yenileyebilirsiniz.")
+                    }
+                    workflowTask?.let {
+                        workflowOrchestrator?.recordStepCheckpoint(it.taskId, step.stepId, WorkflowStepState.COMPLETED, mapOf("neighbors" to retrieval.graphNeighbors.size))
                     }
                 }
 
@@ -512,6 +631,7 @@ class ZaikoAiOrchestrator(
                             val draft = draftRes.value
                             preparedDraft = draft
                             evidenceSources.add("zaiko_ai.db:ai_action_draft:${draft.draftId}")
+                            structuredEvidence.add(EvidenceReference("action_draft", draft.draftId, step.toolOrActionName, "current"))
                             cards.add(
                                 AiResponseCard.ActionDraftCard(
                                     draft = draft,
@@ -519,20 +639,51 @@ class ZaikoAiOrchestrator(
                                     afterEntries = parseFlatJsonEntries(draft.afterStateJson)
                                 )
                             )
+                            workflowTask?.let {
+                                workflowOrchestrator?.recordStepCheckpoint(it.taskId, step.stepId, WorkflowStepState.WAITING_APPROVAL, mapOf("draftId" to draft.draftId))
+                            }
                         }
 
                         is AppResult.Failure -> {
                             errorMessages.add(draftRes.error.technicalMessage)
                             blockedByGov = true
                             blockCode = draftRes.error.code
+                            workflowTask?.let {
+                                workflowOrchestrator?.recordStepCheckpoint(it.taskId, step.stepId, WorkflowStepState.FAILED, errorCode = draftRes.error.code)
+                            }
                         }
                     }
                 }
             }
         }
 
+        // Scenario E: consolidate multi-product report card if requested from previous list
+        if (parsed.wantsReportFromPrevious && aggregatedReportProducts.isNotEmpty()) {
+            cards.add(
+                AiResponseCard.ProductListCard(
+                    titleTr = "Seçilen İlk ${aggregatedReportProducts.size} Ürün Raporu",
+                    products = aggregatedReportProducts.distinctBy { it.partId }
+                )
+            )
+        }
+
+        // Finalize durable workflow task state
+        workflowTask?.let { task ->
+            val finalState = when {
+                preparedDraft != null -> WorkflowTaskState.WAITING_FOR_APPROVAL
+                blockedByGov && stepSummaries.isEmpty() -> WorkflowTaskState.FAILED
+                else -> WorkflowTaskState.COMPLETED
+            }
+            workflowOrchestrator?.transitionTaskState(
+                taskId = task.taskId,
+                nextState = finalState,
+                resultReference = mapOf("draftId" to (preparedDraft?.draftId ?: ""), "cardCount" to cards.size)
+            )
+        }
+
         // Update multi-turn working context so follow-up utterances ("ilk üçü", "bunun") resolve cleanly
         val updatedReferencedIds = when {
+            aggregatedReportProducts.isNotEmpty() -> aggregatedReportProducts.map { it.partId }.distinct()
             discoveredProducts.isNotEmpty() -> discoveredProducts.map { it.partId }
             !resolvedTargetId.isNullOrBlank() -> listOf(resolvedTargetId)
             else -> ctx.lastReferencedPartIds
@@ -562,7 +713,7 @@ class ZaikoAiOrchestrator(
             importanceScore = 0.45
         )
 
-        val composedText = modelAdapter.composeTurkishResponse(
+        val composedBaseText = modelAdapter.composeTurkishResponse(
             parsed = parsed,
             stepSummaries = stepSummaries,
             draftPrepared = preparedDraft,
@@ -570,14 +721,54 @@ class ZaikoAiOrchestrator(
             errorMessagesTr = errorMessages
         )
 
+        // Assemble selective prompt + budgeted context & dispatch through UnifiedAiGateway (Sections 39-41)
+        val finalAssistantText = if (unifiedGateway != null) {
+            val sysPrompt = promptEngine?.composeSystemInstructionsForTask(
+                targetModuleId = screen.moduleId,
+                includeReportingRules = parsed.primaryIntent == TurkishAiIntent.REPORT || parsed.wantsReportFromPrevious
+            ) ?: "Zaiko Operational AI"
+            val budget = if (plan.steps.size > 1 || parsed.primaryIntent == TurkishAiIntent.MULTI_STEP) {
+                ContextTokenBudget.complexAnalysis()
+            } else {
+                ContextTokenBudget.simpleQuery()
+            }
+            val assembled = contextAssemblyEngine?.assemble(
+                systemInstructions = sysPrompt,
+                governanceState = govState,
+                screenContext = screen,
+                candidates = contextCandidates,
+                budget = budget
+            )
+            when (
+                val gwRes = unifiedGateway.dispatch(
+                    AIInferenceRequest(
+                        targetRole = AiAgentRole.OPERATIONAL_AI,
+                        priority = AiRequestPriority.HIGH,
+                        assembledSystemPrompt = assembled?.trustedSystemSection ?: sysPrompt,
+                        assembledContextText = assembled?.contextBodySection ?: "",
+                        userPrompt = composedBaseText,
+                        maxOutputTokens = budget.outputMaxTokens
+                    )
+                )
+            ) {
+                is AppResult.Success -> gwRes.value.outputText
+                is AppResult.Failure -> composedBaseText
+            }
+        } else {
+            composedBaseText
+        }
+
         return finalizeResponse(
             conversationId = ctx.conversationId,
             userMessage = userMessage,
-            assistantMessageTr = composedText,
+            assistantMessageTr = finalAssistantText,
             intent = parsed.primaryIntent,
             plan = plan,
             cards = cards,
             evidenceSources = evidenceSources,
+            structuredEvidence = structuredEvidence,
+            workflowTaskId = workflowTask?.taskId,
+            authoritativeConflictDetected = conflictNote != null,
             blocked = blockedByGov && preparedDraft == null && stepSummaries.isEmpty(),
             blockReasonCode = blockCode,
             now = now
@@ -592,6 +783,9 @@ class ZaikoAiOrchestrator(
         plan: AiExecutionPlan?,
         cards: List<AiResponseCard>,
         evidenceSources: List<String>,
+        structuredEvidence: List<EvidenceReference> = emptyList(),
+        workflowTaskId: String? = null,
+        authoritativeConflictDetected: Boolean = false,
         blocked: Boolean,
         blockReasonCode: String?,
         now: Long
@@ -600,7 +794,9 @@ class ZaikoAiOrchestrator(
             responseText = assistantMessageTr,
             evidenceSources = evidenceSources,
             hasDraft = cards.any { it is AiResponseCard.ActionDraftCard },
-            hasError = blocked
+            hasError = blocked,
+            structuredEvidence = structuredEvidence,
+            authoritativeConflictDetected = authoritativeConflictDetected
         )
         val responseId = "resp-${UUID.randomUUID().toString().take(10)}"
         aiRepository.insertConversationMessage(
@@ -614,7 +810,8 @@ class ZaikoAiOrchestrator(
                     mapOf(
                         "cardCount" to cards.size,
                         "verified" to verification.verified,
-                        "blocked" to blocked
+                        "blocked" to blocked,
+                        "workflowTaskId" to (workflowTaskId ?: "")
                     )
                 ),
                 verified = verification.verified,
@@ -630,6 +827,8 @@ class ZaikoAiOrchestrator(
             plan = plan,
             cards = cards,
             evidenceSources = verification.evidenceSources,
+            structuredEvidence = verification.structuredEvidence,
+            workflowTaskId = workflowTaskId,
             verified = verification.verified,
             verificationNoteTr = verification.noteTr,
             blockedBySecurityOrGovernance = blocked,

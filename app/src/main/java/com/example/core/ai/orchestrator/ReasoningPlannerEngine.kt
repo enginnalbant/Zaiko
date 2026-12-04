@@ -78,9 +78,23 @@ class ReasoningPlannerEngine {
             )
         }
 
-        // 3. Critical / Out-of-stock / Risk Analysis
+        // 3. Critical / Out-of-stock / Risk / Supplier Analysis (Scenarios B & C)
         var discoveryStepId: String? = null
-        if (parsed.primaryIntent == TurkishAiIntent.ANALYSIS ||
+        if (parsed.wantsSupplierPrices) {
+            val id = nextId()
+            discoveryStepId = id
+            steps.add(
+                AiPlanStep(
+                    stepId = id,
+                    order = steps.size + 1,
+                    kind = PlanStepKind.READ_TOOL,
+                    moduleId = "inventory",
+                    toolOrActionName = InventoryAiModuleProvider.TOOL_GET_LOW_STOCK_SUPPLIERS,
+                    riskLevel = AiRiskLevel.R1_ADVISORY,
+                    descriptionTr = "Düşük/kritik stoklu ürünlerin tedarikçi bağlantılarını, teslim sürelerini ve son satın alma fiyatlarını getir"
+                )
+            )
+        } else if (parsed.primaryIntent == TurkishAiIntent.ANALYSIS ||
             parsed.primaryIntent == TurkishAiIntent.RECOMMENDATION ||
             parsed.wantsOnlyOutOfStock ||
             (parsed.primaryIntent == TurkishAiIntent.MULTI_STEP && (parsed.foldedText.contains("kritik") || parsed.foldedText.contains("dusuk") || parsed.wantsOnlyOutOfStock))
@@ -118,8 +132,27 @@ class ReasoningPlannerEngine {
             }
         }
 
+        // 3b. Scenario E: Report from previous top-N referenced entities
+        if (parsed.wantsReportFromPrevious && resolvedReferencePartIds.isNotEmpty()) {
+            val sliceIds = parsed.referenceSliceCount?.let { resolvedReferencePartIds.take(it) } ?: resolvedReferencePartIds
+            sliceIds.forEach { pid ->
+                steps.add(
+                    AiPlanStep(
+                        stepId = nextId(),
+                        order = steps.size + 1,
+                        kind = PlanStepKind.READ_TOOL,
+                        moduleId = "inventory",
+                        toolOrActionName = InventoryAiModuleProvider.TOOL_GET_PRODUCT_DETAILS,
+                        riskLevel = AiRiskLevel.R0_READ,
+                        parameters = mapOf("partId" to pid),
+                        descriptionTr = "Önceki listeden seçilen ürün ($pid) için yetkili rapor verisini getir"
+                    )
+                )
+            }
+        }
+
         // 4. Temporal / Movement Query
-        if (parsed.timeRange != null || parsed.foldedText.contains("hareket") || parsed.foldedText.contains("gecmis")) {
+        if (parsed.timeRange != null || (!parsed.isDestructiveHistoryDeleteRequest && (parsed.foldedText.contains("hareket") || parsed.foldedText.contains("gecmis")))) {
             val params = mutableMapOf<String, String>()
             resolvedTargetPartId?.let { params["partId"] = it }
             parsed.timeRange?.let {
@@ -201,6 +234,7 @@ class ReasoningPlannerEngine {
                 TurkishActionHint.STOCK_ADJUSTMENT -> InventoryAiModuleProvider.ACTION_STOCK_ADJUSTMENT
                 TurkishActionHint.STOCK_TRANSFER -> InventoryAiModuleProvider.ACTION_STOCK_TRANSFER
                 TurkishActionHint.CREATE_PRODUCT -> InventoryAiModuleProvider.ACTION_CREATE_PRODUCT
+                TurkishActionHint.UPDATE_MINIMUM_STOCK -> InventoryAiModuleProvider.ACTION_UPDATE_MINIMUM_STOCK
                 TurkishActionHint.NONE -> ""
             }
             val risk = when (parsed.actionHint) {
@@ -211,10 +245,10 @@ class ReasoningPlannerEngine {
             val effectiveTarget = resolvedTargetPartId ?: resolvedReferencePartIds.firstOrNull()
             if (!effectiveTarget.isNullOrBlank()) params["partId"] = effectiveTarget
             parsed.extractedQuantityMilli?.let { qty ->
-                if (parsed.actionHint == TurkishActionHint.STOCK_ADJUSTMENT) {
-                    params["countedPhysicalMilli"] = qty.toString()
-                } else {
-                    params["quantityMilli"] = qty.toString()
+                when (parsed.actionHint) {
+                    TurkishActionHint.STOCK_ADJUSTMENT -> params["countedPhysicalMilli"] = qty.toString()
+                    TurkishActionHint.UPDATE_MINIMUM_STOCK -> params["newMinimumStockMilli"] = qty.toString()
+                    else -> params["quantityMilli"] = qty.toString()
                 }
             }
             if (parsed.actionHint == TurkishActionHint.CREATE_PRODUCT) {

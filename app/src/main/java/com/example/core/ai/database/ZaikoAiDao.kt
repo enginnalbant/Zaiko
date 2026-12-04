@@ -292,4 +292,72 @@ interface ZaikoAiDao {
 
     @Query("SELECT COUNT(*) FROM ai_audit_event WHERE decision = 'SECURITY_BLOCKED'")
     suspend fun countSecurityBlockedEvents(): Int
+
+    // --- Derived-Only Safe Clear (Section 44.3: preserves audit, learning, feedback, preferences) ---
+
+    @Query("DELETE FROM knowledge_document")
+    suspend fun clearAllKnowledgeDocuments()
+
+    @Query("DELETE FROM graph_evidence")
+    suspend fun clearAllGraphEvidence()
+
+    @Query("DELETE FROM graph_edge")
+    suspend fun clearAllGraphEdges()
+
+    @Query("DELETE FROM graph_node")
+    suspend fun clearAllGraphNodes()
+
+    // --- Versioned Model Packages (Section 38) ---
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertModelPackage(pkg: AiModelPackageEntity)
+
+    @Query("SELECT * FROM ai_model_package ORDER BY agentRole ASC, updatedAtMs DESC")
+    suspend fun listModelPackages(): List<AiModelPackageEntity>
+
+    @Query("SELECT * FROM ai_model_package WHERE agentRole = :agentRole ORDER BY updatedAtMs DESC")
+    suspend fun listModelPackagesByRole(agentRole: String): List<AiModelPackageEntity>
+
+    @Query("SELECT * FROM ai_model_package WHERE packageId = :packageId LIMIT 1")
+    suspend fun getModelPackage(packageId: String): AiModelPackageEntity?
+
+    @Query("DELETE FROM ai_model_package WHERE packageId = :packageId")
+    suspend fun deleteModelPackage(packageId: String)
+
+    // --- Versioned Prompt Layers (Section 40) ---
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertPromptVersion(prompt: AiPromptVersionEntity)
+
+    @Query("SELECT * FROM ai_prompt_version WHERE scope = :scope ORDER BY version DESC")
+    suspend fun listPromptVersionsByScope(scope: String): List<AiPromptVersionEntity>
+
+    @Query("SELECT * FROM ai_prompt_version WHERE isActive = 1 ORDER BY scope ASC")
+    suspend fun listActivePrompts(): List<AiPromptVersionEntity>
+
+    @Query("SELECT * FROM ai_prompt_version WHERE promptId = :promptId AND version = :version LIMIT 1")
+    suspend fun getPromptVersion(promptId: String, version: Int): AiPromptVersionEntity?
+
+    // --- Durable Multi-Step Workflows & Checkpoints (Section 42) ---
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertWorkflowTask(task: AiWorkflowTaskEntity)
+
+    @Query("SELECT * FROM ai_workflow_task WHERE taskId = :taskId LIMIT 1")
+    suspend fun getWorkflowTask(taskId: String): AiWorkflowTaskEntity?
+
+    @Query("SELECT * FROM ai_workflow_task WHERE idempotencyKey = :idempotencyKey LIMIT 1")
+    suspend fun getWorkflowTaskByIdempotencyKey(idempotencyKey: String): AiWorkflowTaskEntity?
+
+    @Query("SELECT * FROM ai_workflow_task ORDER BY updatedAtMs DESC LIMIT :limit")
+    fun observeWorkflowTasks(limit: Int = 25): Flow<List<AiWorkflowTaskEntity>>
+
+    @Query("SELECT * FROM ai_workflow_task WHERE state IN ('CREATED', 'PLANNED', 'READY', 'EXECUTING', 'WAITING_FOR_APPROVAL', 'RETRYING') ORDER BY updatedAtMs ASC")
+    suspend fun listResumableWorkflowTasks(): List<AiWorkflowTaskEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertWorkflowStep(step: AiWorkflowStepEntity)
+
+    @Query("SELECT * FROM ai_workflow_step WHERE taskId = :taskId ORDER BY stepOrder ASC")
+    suspend fun listWorkflowSteps(taskId: String): List<AiWorkflowStepEntity>
 }
