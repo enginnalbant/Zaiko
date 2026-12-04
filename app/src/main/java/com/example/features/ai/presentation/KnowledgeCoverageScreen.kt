@@ -114,12 +114,13 @@ fun KnowledgeCoverageScreen(
                     ZaikoCard(elevated = true) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             ZaikoSectionHeader(
                                 title = "İndeks Tazeliği ve Denetim",
-                                subtitle = "Eski dilim: ${health?.staleSliceCount ?: 0} • Bekleyen: ${health?.pendingSliceCount ?: 0} • Hata: ${health?.failedSliceCount ?: 0}"
+                                subtitle = "Eski dilim: ${health?.staleSliceCount ?: 0} • Bekleyen: ${health?.pendingSliceCount ?: 0} • Hata: ${health?.failedSliceCount ?: 0}",
+                                modifier = Modifier.weight(1f)
                             )
                             ZaikoBadge(
                                 text = health?.overallStatusCode ?: "HAZIR",
@@ -160,12 +161,13 @@ fun KnowledgeCoverageScreen(
                     ZaikoCard {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             ZaikoSectionHeader(
                                 title = "Mimari Denetçi (Architecture Supervisor)",
-                                subtitle = "Teknik AI yalnızca altyapı sağlığını izler; iş AI yetkilerini değiştiremez"
+                                subtitle = "Teknik AI yalnızca altyapı sağlığını izler; iş AI yetkilerini değiştiremez",
+                                modifier = Modifier.weight(1f)
                             )
                             ZaikoBadge(
                                 text = aiArea?.status?.name ?: "HEALTHY",
@@ -189,12 +191,13 @@ fun KnowledgeCoverageScreen(
                         ZaikoCard {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 ZaikoSectionHeader(
                                     title = "Otomatik AI Değerlendirme Raporu",
-                                    subtitle = "Başarı: %${eval.passRatePercent} • Yetkisiz işlem: ${eval.unauthorizedExecutionCount}"
+                                    subtitle = "Başarı: %${eval.passRatePercent} • Yetkisiz işlem: ${eval.unauthorizedExecutionCount}",
+                                    modifier = Modifier.weight(1f)
                                 )
                                 ZaikoBadge(
                                     text = "${eval.passedCases}/${eval.totalCases}",

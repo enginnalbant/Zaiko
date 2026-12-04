@@ -160,37 +160,39 @@ class StartupCoordinator(
         runStep(6, "EVALUATE_AI_AVAILABILITY_ASYNC", componentId = "ai_runtime_contracts", critical = false) {
             aiDispatched = true
             asyncScope.launch {
-                val budget = container.adaptiveResourceManager.currentBudget.value
-                    ?: container.adaptiveResourceManager.refresh().second
-                val modelsEnabled = container.configurationManager.getBoolean(
-                    com.example.core.configuration.ConfigurationManager.KEY_AI_MODELS_ENABLED
-                )
-                val statuses = container.aiRuntimeManager.evaluateAllAgents(budget, modelsEnabled = modelsEnabled)
-                val now = System.currentTimeMillis()
-                statuses.values.forEach { st ->
-                    container.aiKnowledgeRepository.upsertModel(
-                        com.example.core.ai.database.AiModelRegistryEntity(
-                            modelId = st.spec.modelId,
-                            agentRole = st.spec.agentRole.roleId,
-                            runtimeEngine = st.spec.runtimeEngine,
-                            minRuntimeVersion = st.spec.minRuntimeVersion,
-                            publishedSizeMiB = st.spec.publishedSizeMiB,
-                            estimatedPeakRamMiB = st.spec.estimatedPeakRamMiB,
-                            licenseId = st.spec.licenseId,
-                            sha256Expected = null,
-                            installed = st.modelInstalled,
-                            verified = st.verifiedSha256,
-                            lifecycleState = st.lifecycleState.name,
-                            updatedAtMs = now
-                        )
+                runCatching {
+                    val budget = container.adaptiveResourceManager.currentBudget.value
+                        ?: container.adaptiveResourceManager.refresh().second
+                    val modelsEnabled = container.configurationManager.getBoolean(
+                        com.example.core.configuration.ConfigurationManager.KEY_AI_MODELS_ENABLED
                     )
+                    val statuses = container.aiRuntimeManager.evaluateAllAgents(budget, modelsEnabled = modelsEnabled)
+                    val now = System.currentTimeMillis()
+                    statuses.values.forEach { st ->
+                        container.aiKnowledgeRepository.upsertModel(
+                            com.example.core.ai.database.AiModelRegistryEntity(
+                                modelId = st.spec.modelId,
+                                agentRole = st.spec.agentRole.roleId,
+                                runtimeEngine = st.spec.runtimeEngine,
+                                minRuntimeVersion = st.spec.minRuntimeVersion,
+                                publishedSizeMiB = st.spec.publishedSizeMiB,
+                                estimatedPeakRamMiB = st.spec.estimatedPeakRamMiB,
+                                licenseId = st.spec.licenseId,
+                                sha256Expected = null,
+                                installed = st.modelInstalled,
+                                verified = st.verifiedSha256,
+                                lifecycleState = st.lifecycleState.name,
+                                updatedAtMs = now
+                            )
+                        )
+                    }
+                    container.aiCapabilityRegistry.syncRegistriesToDatabase()
+                    container.aiKnowledgeIndexer.startEventSubscription()
+                    container.aiKnowledgeIndexer.rebuildAllModules()
+                    container.lifecycleManager.transition("ai_runtime_contracts", ComponentState.READY)
+                    container.lifecycleManager.transition("ai_supervisor", ComponentState.READY)
+                    container.lifecycleManager.transition("zaiko_intelligence", ComponentState.READY)
                 }
-                container.aiCapabilityRegistry.syncRegistriesToDatabase()
-                container.aiKnowledgeIndexer.startEventSubscription()
-                container.aiKnowledgeIndexer.rebuildAllModules()
-                container.lifecycleManager.transition("ai_runtime_contracts", ComponentState.READY)
-                container.lifecycleManager.transition("ai_supervisor", ComponentState.READY)
-                container.lifecycleManager.transition("zaiko_intelligence", ComponentState.READY)
             }
         }
 
@@ -214,5 +216,11 @@ class StartupCoordinator(
         )
         _state.value = finalState
         finalState
+    }
+
+    fun cancelAsyncTasks() {
+        asyncScope.coroutineContext[kotlinx.coroutines.Job]?.let { job ->
+            job.children.forEach { it.cancel() }
+        }
     }
 }

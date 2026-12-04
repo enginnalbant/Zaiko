@@ -122,7 +122,18 @@ class AiViewModel(
         viewModelScope.launch {
             when (val res = container.applicationCommandGateway.approveAndExecuteDraft(draftId)) {
                 is AppResult.Success -> {
-                    _uiState.update { it.copy(statusBannerTr = res.value.summaryTr) }
+                    val updatedDraft = container.aiKnowledgeRepository.getActionDraft(draftId)
+                    _uiState.update { state ->
+                        val nextDrafts = if (updatedDraft != null) {
+                            state.draftStatusesById + (draftId to updatedDraft)
+                        } else {
+                            state.draftStatusesById
+                        }
+                        state.copy(
+                            draftStatusesById = nextDrafts,
+                            statusBannerTr = res.value.summaryTr
+                        )
+                    }
                     refreshKnowledgeHealth()
                 }
                 is AppResult.Failure -> {
@@ -136,7 +147,18 @@ class AiViewModel(
         viewModelScope.launch {
             when (val res = container.applicationCommandGateway.rejectDraft(draftId)) {
                 is AppResult.Success -> {
-                    _uiState.update { it.copy(statusBannerTr = "İşlem taslağı reddedildi ve öğrenme kaydına işlendi.") }
+                    val updatedDraft = container.aiKnowledgeRepository.getActionDraft(draftId)
+                    _uiState.update { state ->
+                        val nextDrafts = if (updatedDraft != null) {
+                            state.draftStatusesById + (draftId to updatedDraft)
+                        } else {
+                            state.draftStatusesById
+                        }
+                        state.copy(
+                            draftStatusesById = nextDrafts,
+                            statusBannerTr = "İşlem taslağı reddedildi ve öğrenme kaydına işlendi."
+                        )
+                    }
                 }
                 is AppResult.Failure -> {
                     _uiState.update { it.copy(statusBannerTr = res.error.technicalMessage) }

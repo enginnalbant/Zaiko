@@ -442,6 +442,7 @@ class DependencyContainer(
     }
 
     fun closeForTests() {
+        startupCoordinator.cancelAsyncTasks()
         aiKnowledgeIndexer.stopEventSubscription()
         aiKnowledgeRepository.close()
         dbRepository.close()

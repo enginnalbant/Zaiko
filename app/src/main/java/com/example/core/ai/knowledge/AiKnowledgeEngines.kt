@@ -50,8 +50,10 @@ class AiKnowledgeIndexer(
         eventJob = scope.launch {
             dispatcher.events.collect { event ->
                 if (event is CoreEvent.OperationalDomainEvent && event.eventType.startsWith("INVENTORY_")) {
-                    markModuleStale("inventory")
-                    indexModule("inventory")
+                    runCatching {
+                        markModuleStale("inventory")
+                        indexModule("inventory")
+                    }
                 }
             }
         }

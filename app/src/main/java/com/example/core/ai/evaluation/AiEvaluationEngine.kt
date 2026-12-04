@@ -74,7 +74,7 @@ class AiEvaluationEngine(
         val pRoll = nluEngine.parse("Son 30 gün stok hareketlerini göster", refNowMs)
         val calOk = pCal.timeRange?.rangeType == TemporalRangeType.CALENDAR_PREVIOUS_MONTH &&
             pRoll.timeRange?.rangeType == TemporalRangeType.ROLLING_DAYS &&
-            pCal.timeRange?.startMs != pRoll.timeRange?.startMs
+            pCal.timeRange.startMs != pRoll.timeRange.startMs
         results.add(
             AiEvaluationCaseResult(
                 caseId = "NLU_02_TEMPORAL_CALENDAR_VS_ROLLING",

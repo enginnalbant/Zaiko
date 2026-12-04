@@ -96,12 +96,13 @@ fun AiControlCenterScreen(
                     ZaikoCard(elevated = true) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             ZaikoSectionHeader(
                                 title = "Güvenlik ve Acil Durum Kontrolleri",
-                                subtitle = "Etkin Yetki Tavanı: ${effective.labelTr}"
+                                subtitle = "Etkin Yetki Tavanı: ${effective.labelTr}",
+                                modifier = Modifier.weight(1f)
                             )
                             ZaikoBadge(
                                 text = if (gov.globalKillSwitch) "KAPALI" else effective.code,
