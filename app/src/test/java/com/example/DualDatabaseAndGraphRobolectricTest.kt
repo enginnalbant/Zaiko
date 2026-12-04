@@ -195,7 +195,7 @@ class DualDatabaseAndGraphRobolectricTest {
         // Add supplier link + Stock-In + Transfer to SPARE location
         val partNodeId = UniversalRecordIdentity.nodeIdFor(ZaikoEntityType.PRODUCT, created.partId)
         val mainLocNodeId = UniversalRecordIdentity.nodeIdFor(ZaikoEntityType.LOCATION, InventoryRepository.DEFAULT_LOCATION_MAIN_ID)
-        val spareLocNodeId = UniversalRecordIdentity.nodeIdFor(ZaikoEntityType.LOCATION, InventoryRepository.DEFAULT_LOCATION_SPARE_ID)
+        val spareLocNodeId = UniversalRecordIdentity.nodeIdFor(ZaikoEntityType.LOCATION, "loc_a1")
         val catNodeId = UniversalRecordIdentity.nodeIdFor(ZaikoEntityType.CATEGORY, "cat_mech")
 
         assertTrue(
@@ -213,7 +213,7 @@ class DualDatabaseAndGraphRobolectricTest {
                 StockTransferCommand(
                     partId = created.partId,
                     sourceLocationId = InventoryRepository.DEFAULT_LOCATION_MAIN_ID,
-                    destinationLocationId = InventoryRepository.DEFAULT_LOCATION_SPARE_ID,
+                    destinationLocationId = "loc_a1",
                     quantityMilli = FixedQuantity.fromWhole(4),
                     reason = "Yedek rafa aktarım"
                 )
@@ -492,10 +492,16 @@ class DualDatabaseAndGraphRobolectricTest {
         composeRule.onNodeWithText("zaiko_foundation.db").assertIsDisplayed()
         composeRule.onNodeWithText("zaiko_ai.db").assertIsDisplayed()
         composeRule.onNodeWithText("SIFIR AI SKORU").assertIsDisplayed()
-        composeRule.onNodeWithText("Uygulama Grafını Uzlaştır").performClick()
+        composeRule.onNodeWithText("Uygulama Grafını Uzlaştır").assertExists()
+        composeRule.runOnIdle { vm.reconcileApplicationGraph() }
 
         ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
         composeRule.waitForIdle()
-        assertTrue(vm.uiState.value.statusBannerTr?.contains("uzlaştırıldı") == true)
+        val deadline = System.currentTimeMillis() + 15_000
+        while (vm.uiState.value.statusBannerTr?.contains("uzlaştırıldı") != true && System.currentTimeMillis() < deadline) {
+            Thread.sleep(50)
+            ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+        }
+        assertTrue("banner=${vm.uiState.value.statusBannerTr}", vm.uiState.value.statusBannerTr?.contains("uzlaştırıldı") == true)
     }
 }

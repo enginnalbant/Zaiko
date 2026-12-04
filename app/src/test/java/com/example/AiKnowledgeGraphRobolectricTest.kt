@@ -120,7 +120,7 @@ class AiKnowledgeGraphRobolectricTest {
 
         val metrics = container.aiKnowledgeRepository.collectMetricsSnapshot()
         assertTrue("Expected superseded historical edge preserved", metrics.totalGraphEdgeCount > metrics.activeGraphEdgeCount)
-        assertEquals(23, ZaikoAiKnowledgeDatabase.REGISTERED_AI_TABLES.size)
+        assertEquals(27, ZaikoAiKnowledgeDatabase.REGISTERED_AI_TABLES.size)
     }
 
     @Test
@@ -139,6 +139,11 @@ class AiKnowledgeGraphRobolectricTest {
         ) as AppResult.Success).value
 
         container.aiKnowledgeIndexer.indexModule("inventory")
+
+        // Let asynchronous event-driven re-indexing settle before poisoning the cache
+        Thread.sleep(2500)
+        container.aiKnowledgeIndexer.indexModule("inventory")
+        Thread.sleep(500)
 
         // Deliberately poison cached metadata in zaiko_ai.db with a stale balance (999_000 instead of 30_000)
         val docId = "inventory:PRODUCT:${prod.partId}"

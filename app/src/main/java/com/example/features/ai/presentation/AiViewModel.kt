@@ -29,6 +29,8 @@ import com.example.core.common.AppResult
 import com.example.core.database.AppAssetEntity
 import com.example.core.database.DualDatabaseHealthReport
 import com.example.core.graph.AppGraphHealthReport
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -450,7 +452,12 @@ class AiViewModel(
 
     fun reconcileApplicationGraph() {
         viewModelScope.launch {
-            val rep = container.applicationGraphEngine.reconcileFromRelationalTables()
+            val rep = try {
+                withContext(Dispatchers.IO) { container.applicationGraphEngine.reconcileFromRelationalTables() }
+            } catch (e: Exception) {
+                _uiState.update { it.copy(statusBannerTr = "Uygulama Grafı uzlaştırılamadı: ${e.message}") }
+                return@launch
+            }
             _uiState.update {
                 it.copy(statusBannerTr = "Uygulama Grafı uzlaştırıldı: ${rep.nodesUpserted} düğüm, ${rep.edgesUpserted} doğrulanmış ilişki.")
             }
