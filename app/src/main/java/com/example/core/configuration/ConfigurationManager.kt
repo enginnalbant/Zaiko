@@ -280,6 +280,7 @@ class ConfigurationManager(
     }
 
     suspend fun rollbackProfile(): AppResult<ConfigProfile> {
+        val currentProfile = _activeProfile.value
         val previous = profileRollbackStack.removeLastOrNull()
             ?: return AppResult.Failure(
                 AppError(
@@ -298,7 +299,7 @@ class ConfigurationManager(
         _activeProfile.value = previous
         eventDispatcher.publish(
             CoreEvent.ConfigProfileApplied(
-                previousProfile = _activeProfile.value.code,
+                previousProfile = currentProfile.code,
                 newProfile = previous.code,
                 initiatedByUser = true
             )

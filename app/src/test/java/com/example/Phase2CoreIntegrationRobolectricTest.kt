@@ -2,7 +2,6 @@ package com.example
 
 import android.content.ComponentCallbacks2
 import android.content.Context
-import android.database.sqlite.SQLiteDatabase
 import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.sqlite.db.SupportSQLiteOpenHelper
@@ -188,7 +187,6 @@ class Phase2CoreIntegrationRobolectricTest {
     @Suppress("DEPRECATION")
     fun `core controller memory trim cancels optional tasks and tightens resource budget`() = runTest {
         container.coreController.initialize()
-        val budget = container.adaptiveResourceManager.currentBudget.value!!
 
         // Enqueue an optional report task (may be enqueued or deferred depending on Robolectric RAM)
         container.backgroundTaskEngine.schedule(
