@@ -91,7 +91,7 @@ class InventoryScreenRobolectricTest {
         composeRule.onNodeWithText("Henüz stok kaydı bulunmuyor.").assertIsDisplayed()
 
         // Insert a real product through the transactional Use Case and verify reactive UI update
-        runBlocking {
+        val createResult = runBlocking {
             container.createProductWithOpeningStockUseCase(
                 CreateProductCommand(
                     name = "Endüstriyel Konnektör A",
@@ -106,8 +106,10 @@ class InventoryScreenRobolectricTest {
                 )
             )
         }
+        org.junit.Assert.assertTrue("Expected product creation success: $createResult", createResult is com.example.core.common.AppResult.Success)
 
         composeRule.waitUntil(timeoutMillis = 5_000) {
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
             viewModel.uiState.value.products.any { it.sku == "ZA-2001" }
         }
 
@@ -122,6 +124,7 @@ class InventoryScreenRobolectricTest {
         composeRule.onNodeWithTag("stock_row_ZA-2001").performClick()
 
         composeRule.waitUntil(timeoutMillis = 5_000) {
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
             viewModel.uiState.value.selectedProductDetail != null
         }
         composeRule.onNodeWithTag("product_detail_screen").assertIsDisplayed()
