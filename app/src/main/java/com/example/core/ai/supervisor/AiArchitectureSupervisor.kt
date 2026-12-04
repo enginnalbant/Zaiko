@@ -2,6 +2,7 @@ package com.example.core.ai.supervisor
 
 import com.example.core.ai.inference.StructuredRecommendation
 import com.example.core.ai.inference.StructuredRecommendationParser
+import com.example.core.ai.knowledge.KnowledgeHealthReport
 import com.example.core.common.AppResult
 import com.example.core.configuration.ConfigurationManager
 import com.example.core.diagnostics.ReadOnlyDiagnosticSnapshot
@@ -11,7 +12,7 @@ import com.example.core.resources.OperatingProfile
 import com.example.core.resources.ResourcePressure
 
 /**
- * Seven supervision areas mandated by Blueprint Section 5.
+ * Core + AI Infrastructure supervision areas mandated by Blueprint Section 5 & AI Blueprint Section 37.
  */
 enum class SupervisionArea(val code: String) {
     ARCHITECTURE("architecture"),
@@ -20,7 +21,8 @@ enum class SupervisionArea(val code: String) {
     DATABASE("database"),
     PERFORMANCE("performance"),
     SECURITY("security"),
-    BACKUP("backup")
+    BACKUP("backup"),
+    AI_INFRASTRUCTURE("ai_infrastructure")
 }
 
 enum class AreaHealthStatus {
@@ -157,6 +159,82 @@ class AiArchitectureSupervisor(
             engineModeCode = "RULES_SUPERVISOR_V1",
             areaStatuses = areas,
             recommendations = evaluated
+        )
+    }
+
+    /**
+     * AI Blueprint Section 37: Supervises AI infrastructure health (`zaiko_ai.db`, index freshness,
+     * graph scale, SHA-256 audit chain integrity) without ever modifying Zaiko Intelligence
+     * permissions or executing business mutations.
+     */
+    fun analyzeWithAiInfrastructure(
+        snapshot: ReadOnlyDiagnosticSnapshot,
+        architectureValid: Boolean,
+        aiHealth: KnowledgeHealthReport
+    ): SupervisorAnalysisReport {
+        val base = analyze(snapshot, architectureValid)
+        val aiAreaStatus = when {
+            !aiHealth.aiDatabaseIntegrityOk || !aiHealth.auditChainValid || aiHealth.failedSliceCount > 0 ->
+                SupervisionAreaStatus(
+                    area = SupervisionArea.AI_INFRASTRUCTURE,
+                    status = AreaHealthStatus.CRITICAL,
+                    detailCode = if (!aiHealth.auditChainValid) "AI_AUDIT_CHAIN_BROKEN" else "AI_DB_OR_INDEX_FAILURE"
+                )
+            aiHealth.staleSliceCount > 0 || aiHealth.pendingSliceCount > 0 ->
+                SupervisionAreaStatus(
+                    area = SupervisionArea.AI_INFRASTRUCTURE,
+                    status = AreaHealthStatus.ATTENTION,
+                    detailCode = "AI_INDEX_STALE_${aiHealth.staleSliceCount}_PENDING_${aiHealth.pendingSliceCount}"
+                )
+            else ->
+                SupervisionAreaStatus(
+                    area = SupervisionArea.AI_INFRASTRUCTURE,
+                    status = AreaHealthStatus.HEALTHY,
+                    detailCode = "AI_DOCS_${aiHealth.totalDocuments}_NODES_${aiHealth.totalGraphNodes}_CHAIN_OK"
+                )
+        }
+
+        val extraRecs = mutableListOf<EvaluatedRecommendation>()
+        if (aiHealth.staleSliceCount > 0 || aiHealth.failedSliceCount > 0) {
+            val rec = buildValidatedRecommendation(
+                id = "ai_idx_${snapshot.capturedAtMs}",
+                analysisType = SupervisionArea.AI_INFRASTRUCTURE.code,
+                severity = if (aiHealth.failedSliceCount > 0) "warning" else "info",
+                component = "ai_knowledge_indexer",
+                issue = "ai_index_refresh_recommended",
+                evidence = mapOf(
+                    "stale_slices" to aiHealth.staleSliceCount.toString(),
+                    "failed_slices" to aiHealth.failedSliceCount.toString(),
+                    "total_docs" to aiHealth.totalDocuments.toString()
+                ),
+                action = "schedule_ai_knowledge_reindex",
+                targetSettingKey = null,
+                proposedValue = null
+            )
+            extraRecs.add(EvaluatedRecommendation(rec, policyEngine.evaluate(rec)))
+        }
+        if (!aiHealth.auditChainValid) {
+            val rec = buildValidatedRecommendation(
+                id = "ai_audit_${snapshot.capturedAtMs}",
+                analysisType = SupervisionArea.SECURITY.code,
+                severity = "critical",
+                component = "ai_audit_ledger",
+                issue = "ai_audit_hash_chain_integrity_alert",
+                evidence = mapOf(
+                    "audit_events" to aiHealth.auditEventCount.toString(),
+                    "chain_valid" to "false"
+                ),
+                action = "lock_ai_actions_and_inspect_audit",
+                targetSettingKey = null,
+                proposedValue = null
+            )
+            extraRecs.add(EvaluatedRecommendation(rec, policyEngine.evaluate(rec)))
+        }
+
+        return base.copy(
+            engineModeCode = "RULES_SUPERVISOR_V2_WITH_AI_INFRA",
+            areaStatuses = base.areaStatuses + aiAreaStatus,
+            recommendations = base.recommendations + extraRecs
         )
     }
 

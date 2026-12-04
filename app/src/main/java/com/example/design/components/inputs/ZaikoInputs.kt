@@ -49,7 +49,8 @@ fun ZaikoTextInput(
     errorMessage: String? = null,
     supportingMessage: String? = null,
     singleLine: Boolean = true,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    inputModifier: Modifier = Modifier
 ) {
     val tokens = ZaikoThemeAccess.tokens
     Column(
@@ -65,7 +66,7 @@ fun ZaikoTextInput(
             singleLine = singleLine,
             enabled = enabled,
             shape = tokens.shapes.small,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = inputModifier.fillMaxWidth(),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = tokens.semantic.brandPrimary,
                 unfocusedBorderColor = tokens.semantic.subtleBorder,

@@ -1184,4 +1184,5 @@ private fun supervisionAreaLabel(area: SupervisionArea): String = when (area) {
     SupervisionArea.PERFORMANCE -> stringResource(R.string.area_performance)
     SupervisionArea.SECURITY -> stringResource(R.string.area_security)
     SupervisionArea.BACKUP -> stringResource(R.string.area_backup)
+    SupervisionArea.AI_INFRASTRUCTURE -> "Yapay Zeka Altyapısı"
 }

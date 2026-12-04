@@ -64,8 +64,11 @@ object DependencyRegistry {
         DependencyRule("MODULE", "OTHER_MODULE_DIRECT", allowed = false, ruleCode = "CONTRACT_ONLY_CROSS_MODULE"),
         DependencyRule("AI_SUPERVISOR", "DIAGNOSTICS_READ_ONLY", allowed = true, ruleCode = "AI_READ_ONLY_DIAGNOSTICS"),
         DependencyRule("AI_SUPERVISOR", "CRITICAL_DATA_WRITE", allowed = false, ruleCode = "AI_DIRECT_WRITE_PROHIBITED"),
+        DependencyRule("AI_SUPERVISOR", "BUSINESS_AI_PERMISSIONS_MUTATION", allowed = false, ruleCode = "DUAL_AI_AUTHORITY_SEPARATION"),
         DependencyRule("AI_OPERATIONAL", "AI_GATEWAY", allowed = true, ruleCode = "AI_GATEWAY_CONTROLLED_ACCESS"),
-        DependencyRule("AI_OPERATIONAL", "RAW_SQL_EXECUTION", allowed = false, ruleCode = "AI_RAW_SQL_PROHIBITED")
+        DependencyRule("AI_OPERATIONAL", "RAW_SQL_EXECUTION", allowed = false, ruleCode = "AI_RAW_SQL_PROHIBITED"),
+        DependencyRule("AI_OPERATIONAL", "AUDIT_MUTATION", allowed = false, ruleCode = "AI_AUDIT_APPEND_ONLY"),
+        DependencyRule("AI_OPERATIONAL", "AUTOMATIC_TOOL_CALLING", allowed = false, ruleCode = "MANUAL_TOOL_EXECUTION_REQUIRED")
     )
 
     fun isEdgePermitted(sourceLayer: String, targetLayer: String): Boolean {
@@ -107,7 +110,10 @@ class ArchitectureValidator(
             "BackgroundTaskWorkManagerEngine",
             "RoomDatabaseEngine",
             "PortableBackupEngine",
-            "DualAiRuntimeContracts"
+            "DualAiRuntimeContracts",
+            "AiKnowledgeDatabaseEngine",
+            "AiGovernanceAndAuditEngine",
+            "ZaikoOperationalAiOrchestrator"
         ),
         allowedDatabaseTables = ZaikoFoundationDatabase.ALLOWED_ALL_REGISTERED_TABLES,
         databaseSchemaVersion = ZaikoFoundationDatabase.CURRENT_SCHEMA_VERSION,
@@ -160,7 +166,10 @@ class ArchitectureValidator(
                 passed = !DependencyRegistry.isEdgePermitted("UI", "DATABASE") &&
                     !DependencyRegistry.isEdgePermitted("CORE_ENGINE", "FEATURE_MODULE") &&
                     !DependencyRegistry.isEdgePermitted("AI_SUPERVISOR", "CRITICAL_DATA_WRITE") &&
+                    !DependencyRegistry.isEdgePermitted("AI_SUPERVISOR", "BUSINESS_AI_PERMISSIONS_MUTATION") &&
                     !DependencyRegistry.isEdgePermitted("AI_OPERATIONAL", "RAW_SQL_EXECUTION") &&
+                    !DependencyRegistry.isEdgePermitted("AI_OPERATIONAL", "AUDIT_MUTATION") &&
+                    !DependencyRegistry.isEdgePermitted("AI_OPERATIONAL", "AUTOMATIC_TOOL_CALLING") &&
                     DependencyRegistry.isEdgePermitted("UI", "VIEWMODEL"),
                 detailCode = "RULES_${manifest.dependencyRules.size}_ENFORCED"
             ),
@@ -196,6 +205,6 @@ class ArchitectureValidator(
     }
 
     companion object {
-        const val CURRENT_PHASE_CODE = "PHASE_3_4_INVENTORY_STAGE_1"
+        const val CURRENT_PHASE_CODE = "PHASE_5_ENTERPRISE_AI_AND_INVENTORY"
     }
 }

@@ -2,7 +2,27 @@ package com.example.bootstrap
 
 import android.content.Context
 import com.example.architecture.ArchitectureValidator
+import com.example.core.ai.access.AICapabilityRegistry
+import com.example.core.ai.access.ApplicationCommandGateway
+import com.example.core.ai.access.ApplicationDataGateway
+import com.example.core.ai.access.ScreenContextRegistry
+import com.example.core.ai.audit.AiAuditManager
+import com.example.core.ai.database.AiDatabaseMigrationRegistry
+import com.example.core.ai.database.AiKnowledgeRepository
+import com.example.core.ai.database.ZaikoAiKnowledgeDatabase
+import com.example.core.ai.evaluation.AiEvaluationEngine
+import com.example.core.ai.governance.AiGovernanceEngine
+import com.example.core.ai.knowledge.AiKnowledgeIndexer
+import com.example.core.ai.knowledge.HybridRetrievalEngine
+import com.example.core.ai.knowledge.KnowledgeQualityManager
+import com.example.core.ai.learning.AiLearningEngine
+import com.example.core.ai.learning.AutonomousMonitoringCoordinator
 import com.example.core.ai.optimization.OptimizationExecutor
+import com.example.core.ai.orchestrator.DeterministicTurkishResponseAdapter
+import com.example.core.ai.orchestrator.ManualToolExecutor
+import com.example.core.ai.orchestrator.ReasoningPlannerEngine
+import com.example.core.ai.orchestrator.TurkishNluEngine
+import com.example.core.ai.orchestrator.ZaikoAiOrchestrator
 import com.example.core.ai.runtime.AiRuntimeManager
 import com.example.core.ai.runtime.IsolatedContractAiRuntimeManager
 import com.example.core.ai.supervisor.AiArchitectureSupervisor
@@ -74,12 +94,14 @@ import com.example.features.inventory.domain.ObserveInventoryOverviewUseCase
 import com.example.features.inventory.domain.ObserveProductDetailUseCase
 import com.example.features.inventory.domain.QuickActionRegistry
 import com.example.features.inventory.domain.VerifyStockLedgerIntegrityUseCase
+import com.example.features.inventory.integration.InventoryAiModuleProvider
 import com.example.features.inventory.integration.InventoryModule
 
 /**
  * Deterministic Constructor-Injected Dependency Container.
  * Wires all Core Engines, all 10 Shared Services in ServiceEngine, Phase 3 ModuleRegistry,
- * Phase 4 Inventory Repository/Use Cases, and ApplicationCoreController without runtime reflection.
+ * Phase 4 Inventory Repository/Use Cases, Phase 5 Enterprise AI Infrastructure (`zaiko_ai.db`),
+ * and ApplicationCoreController without runtime reflection.
  */
 class DependencyContainer(
     val appContext: Context,
@@ -230,6 +252,82 @@ class DependencyContainer(
     val executeStockTransferUseCase = ExecuteStockTransferUseCase(inventoryRepository)
     val verifyStockLedgerIntegrityUseCase = VerifyStockLedgerIntegrityUseCase(inventoryRepository)
 
+    // Phase 5: Dedicated AI Knowledge Database (zaiko_ai.db) & Enterprise On-Device AI Stack
+    val aiDatabaseMigrationRegistry = AiDatabaseMigrationRegistry.defaultRegistry()
+    val aiKnowledgeDatabase: ZaikoAiKnowledgeDatabase = ZaikoAiKnowledgeDatabase.build(
+        context = appContext,
+        migrationRegistry = aiDatabaseMigrationRegistry,
+        inMemoryForTests = inMemoryDatabaseForTests
+    )
+    val aiKnowledgeRepository = AiKnowledgeRepository(aiKnowledgeDatabase)
+    val aiGovernanceEngine = AiGovernanceEngine()
+    val aiAuditManager = AiAuditManager(
+        repository = aiKnowledgeRepository,
+        diagnosticsManager = diagnosticsManager
+    )
+    val screenContextRegistry = ScreenContextRegistry()
+    val aiCapabilityRegistry = AICapabilityRegistry(aiRepository = aiKnowledgeRepository)
+    val inventoryAiModuleProvider = InventoryAiModuleProvider(
+        queryContract = inventoryModule.queryContract,
+        createProductUseCase = createProductWithOpeningStockUseCase,
+        stockInUseCase = executeStockInUseCase,
+        stockOutUseCase = executeStockOutUseCase,
+        stockAdjustmentUseCase = executeStockAdjustmentUseCase,
+        stockTransferUseCase = executeStockTransferUseCase
+    )
+    val applicationDataGateway = ApplicationDataGateway(
+        capabilityRegistry = aiCapabilityRegistry,
+        governanceEngine = aiGovernanceEngine,
+        auditManager = aiAuditManager
+    )
+    val aiKnowledgeIndexer = AiKnowledgeIndexer(
+        capabilityRegistry = aiCapabilityRegistry,
+        aiRepository = aiKnowledgeRepository,
+        eventDispatcher = eventDispatcher
+    )
+    val aiLearningEngine = AiLearningEngine(aiRepository = aiKnowledgeRepository)
+    val applicationCommandGateway = ApplicationCommandGateway(
+        capabilityRegistry = aiCapabilityRegistry,
+        governanceEngine = aiGovernanceEngine,
+        aiRepository = aiKnowledgeRepository,
+        auditManager = aiAuditManager
+    )
+    val hybridRetrievalEngine = HybridRetrievalEngine(
+        aiRepository = aiKnowledgeRepository,
+        dataGateway = applicationDataGateway,
+        indexer = aiKnowledgeIndexer
+    )
+    val knowledgeQualityManager = KnowledgeQualityManager(aiRepository = aiKnowledgeRepository)
+    val autonomousMonitoringCoordinator = AutonomousMonitoringCoordinator(
+        dataGateway = applicationDataGateway,
+        aiRepository = aiKnowledgeRepository,
+        learningEngine = aiLearningEngine
+    )
+    val turkishNluEngine = TurkishNluEngine()
+    val reasoningPlannerEngine = ReasoningPlannerEngine()
+    val manualToolExecutor = ManualToolExecutor(
+        dataGateway = applicationDataGateway,
+        commandGateway = applicationCommandGateway
+    )
+    val zaikoAiOrchestrator = ZaikoAiOrchestrator(
+        governanceEngine = aiGovernanceEngine,
+        auditManager = aiAuditManager,
+        aiRepository = aiKnowledgeRepository,
+        screenContextRegistry = screenContextRegistry,
+        nluEngine = turkishNluEngine,
+        plannerEngine = reasoningPlannerEngine,
+        toolExecutor = manualToolExecutor,
+        retrievalEngine = hybridRetrievalEngine,
+        qualityManager = knowledgeQualityManager,
+        learningEngine = aiLearningEngine,
+        modelAdapter = DeterministicTurkishResponseAdapter(runtimeManager = aiRuntimeManager)
+    )
+    val aiEvaluationEngine = AiEvaluationEngine(
+        nluEngine = turkishNluEngine,
+        plannerEngine = reasoningPlannerEngine,
+        auditManager = aiAuditManager
+    )
+
     val startupCoordinator = StartupCoordinator(this)
 
     val moduleRegistry: ModuleRegistry
@@ -257,6 +355,19 @@ class DependencyContainer(
             coreReadinessCheck = { requesterId -> coreController.requireReady(requesterId) }
         )
         moduleRegistry.register(inventoryModule)
+        aiCapabilityRegistry.registerProvider(inventoryAiModuleProvider)
+        applicationCommandGateway.attachPostMutationHook { moduleId ->
+            aiKnowledgeIndexer.indexModule(moduleId)
+        }
+        applicationCommandGateway.attachFeedbackHook { draftId, actionType, accepted, reasonTr ->
+            aiLearningEngine.recordFeedback(
+                moduleId = "inventory",
+                patternKey = "action:$actionType",
+                decision = if (accepted) AiLearningEngine.DECISION_ACCEPTED else AiLearningEngine.DECISION_REJECTED,
+                reasonTr = reasonTr,
+                actionDraftId = draftId
+            )
+        }
     }
 
     val architectureValidator = ArchitectureValidator(
@@ -319,6 +430,10 @@ class DependencyContainer(
         serviceRegistry.register("policy_engine", policyEngine)
         serviceRegistry.register("ai_runtime_manager", aiRuntimeManager)
         serviceRegistry.register("ai_supervisor", aiSupervisor)
+        serviceRegistry.register("ai_governance_engine", aiGovernanceEngine)
+        serviceRegistry.register("ai_capability_registry", aiCapabilityRegistry)
+        serviceRegistry.register("ai_knowledge_repository", aiKnowledgeRepository)
+        serviceRegistry.register("zaiko_ai_orchestrator", zaikoAiOrchestrator)
         serviceRegistry.register("architecture_validator", architectureValidator)
         serviceRegistry.register("background_registry", backgroundTaskRegistry)
         serviceRegistry.register("background_task_engine", backgroundTaskEngine)
@@ -327,6 +442,8 @@ class DependencyContainer(
     }
 
     fun closeForTests() {
+        aiKnowledgeIndexer.stopEventSubscription()
+        aiKnowledgeRepository.close()
         dbRepository.close()
     }
 }

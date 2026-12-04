@@ -155,7 +155,7 @@ class StartupCoordinator(
             )
         }
 
-        // Step 6: Evaluate dual AI availability asynchronously without blocking startup
+        // Step 6: Evaluate dual AI availability & initialize AI knowledge index asynchronously without blocking startup
         var aiDispatched = false
         runStep(6, "EVALUATE_AI_AVAILABILITY_ASYNC", componentId = "ai_runtime_contracts", critical = false) {
             aiDispatched = true
@@ -165,9 +165,32 @@ class StartupCoordinator(
                 val modelsEnabled = container.configurationManager.getBoolean(
                     com.example.core.configuration.ConfigurationManager.KEY_AI_MODELS_ENABLED
                 )
-                container.aiRuntimeManager.evaluateAllAgents(budget, modelsEnabled = modelsEnabled)
+                val statuses = container.aiRuntimeManager.evaluateAllAgents(budget, modelsEnabled = modelsEnabled)
+                val now = System.currentTimeMillis()
+                statuses.values.forEach { st ->
+                    container.aiKnowledgeRepository.upsertModel(
+                        com.example.core.ai.database.AiModelRegistryEntity(
+                            modelId = st.spec.modelId,
+                            agentRole = st.spec.agentRole.roleId,
+                            runtimeEngine = st.spec.runtimeEngine,
+                            minRuntimeVersion = st.spec.minRuntimeVersion,
+                            publishedSizeMiB = st.spec.publishedSizeMiB,
+                            estimatedPeakRamMiB = st.spec.estimatedPeakRamMiB,
+                            licenseId = st.spec.licenseId,
+                            sha256Expected = null,
+                            installed = st.modelInstalled,
+                            verified = st.verifiedSha256,
+                            lifecycleState = st.lifecycleState.name,
+                            updatedAtMs = now
+                        )
+                    )
+                }
+                container.aiCapabilityRegistry.syncRegistriesToDatabase()
+                container.aiKnowledgeIndexer.startEventSubscription()
+                container.aiKnowledgeIndexer.rebuildAllModules()
                 container.lifecycleManager.transition("ai_runtime_contracts", ComponentState.READY)
                 container.lifecycleManager.transition("ai_supervisor", ComponentState.READY)
+                container.lifecycleManager.transition("zaiko_intelligence", ComponentState.READY)
             }
         }
 

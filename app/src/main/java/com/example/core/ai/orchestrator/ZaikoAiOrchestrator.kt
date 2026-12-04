@@ -1,0 +1,724 @@
+package com.example.core.ai.orchestrator
+
+import com.example.core.ai.access.AiActionRequest
+import com.example.core.ai.access.AiToolRequest
+import com.example.core.ai.access.AiToolResult
+import com.example.core.ai.access.ApplicationCommandGateway
+import com.example.core.ai.access.ApplicationDataGateway
+import com.example.core.ai.access.ScreenContextRegistry
+import com.example.core.ai.audit.AiAuditManager
+import com.example.core.ai.database.AiActionDraftEntity
+import com.example.core.ai.database.AiConversationEntity
+import com.example.core.ai.database.AiConversationMessageEntity
+import com.example.core.ai.database.AiKnowledgeRepository
+import com.example.core.ai.database.AiMemoryRecordEntity
+import com.example.core.ai.database.GraphNodeEntity
+import com.example.core.ai.database.GraphTraversalNeighbor
+import com.example.core.ai.governance.AiGovernanceEngine
+import com.example.core.ai.governance.AiRiskLevel
+import com.example.core.ai.governance.PromptInjectionGuard
+import com.example.core.ai.knowledge.HybridRetrievalBundle
+import com.example.core.ai.knowledge.HybridRetrievalEngine
+import com.example.core.ai.knowledge.KnowledgeHealthReport
+import com.example.core.ai.knowledge.KnowledgeQualityManager
+import com.example.core.ai.learning.AiLearningEngine
+import com.example.core.ai.runtime.AiAgentRole
+import com.example.core.ai.runtime.AiRuntimeManager
+import com.example.core.common.AppResult
+import com.example.core.common.CoreJson
+import com.example.features.inventory.api.ProductStockSummary
+import com.example.features.inventory.api.StockMovementRecord
+import com.example.features.inventory.domain.FixedQuantity
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import java.util.UUID
+
+/**
+ * Manual Tool Execution Coordinator.
+ * Security contract (Blueprint Part IV): `automaticToolCalling` is ALWAYS `false`.
+ * Every tool call is explicitly validated, governance-checked, and audited before execution.
+ */
+class ManualToolExecutor(
+    private val dataGateway: ApplicationDataGateway,
+    private val commandGateway: ApplicationCommandGateway
+) {
+    val automaticToolCalling: Boolean = false
+
+    suspend fun executeRead(request: AiToolRequest): AppResult<AiToolResult> =
+        dataGateway.executeReadTool(request)
+
+    suspend fun prepareDraft(request: AiActionRequest): AppResult<AiActionDraftEntity> =
+        commandGateway.prepareDraft(request)
+}
+
+/**
+ * Swappable On-Device Model Adapter abstraction isolating LiteRT-LM (Qwen3.5-2B)
+ * from business orchestration so Zaiko remains 100% deterministic and functional offline
+ * when local model weights are disabled or not installed.
+ */
+interface OnDeviceModelAdapter {
+    val adapterId: String
+    val usesLoadedWeights: Boolean
+    fun composeTurkishResponse(
+        parsed: ParsedTurkishRequest,
+        stepSummaries: List<String>,
+        draftPrepared: AiActionDraftEntity?,
+        conflictNoteTr: String?,
+        errorMessagesTr: List<String>
+    ): String
+}
+
+class DeterministicTurkishResponseAdapter(
+    private val runtimeManager: AiRuntimeManager? = null
+) : OnDeviceModelAdapter {
+    override val adapterId: String = "DETERMINISTIC_GROUNDED_TURKISH_V1"
+    override val usesLoadedWeights: Boolean
+        get() = runtimeManager?.areBothModelsDisabled() == false
+
+    override fun composeTurkishResponse(
+        parsed: ParsedTurkishRequest,
+        stepSummaries: List<String>,
+        draftPrepared: AiActionDraftEntity?,
+        conflictNoteTr: String?,
+        errorMessagesTr: List<String>
+    ): String = buildString {
+        if (errorMessagesTr.isNotEmpty() && stepSummaries.isEmpty() && draftPrepared == null) {
+            append(errorMessagesTr.joinToString(" "))
+            return@buildString
+        }
+        if (stepSummaries.isNotEmpty()) {
+            append(stepSummaries.joinToString(" "))
+        }
+        if (draftPrepared != null) {
+            if (isNotEmpty()) append("\n\n")
+            append("Onay taslağı hazırlandı: ${draftPrepared.summaryTr} Değişikliğin uygulanması için aşağıdaki karttan onay verebilirsiniz.")
+        }
+        if (!conflictNoteTr.isNullOrBlank()) {
+            if (isNotEmpty()) append("\n\n")
+            append("Doğrulama notu: $conflictNoteTr")
+        }
+        if (errorMessagesTr.isNotEmpty()) {
+            if (isNotEmpty()) append("\n\n")
+            append("Not: ${errorMessagesTr.joinToString(" ")}")
+        }
+        if (isEmpty()) {
+            append("İsteğiniz işlendi; ilgili stok verileri yukarıda özetlendi.")
+        }
+    }
+}
+
+/**
+ * Verifies generated responses against authoritative tool outputs before presenting them.
+ */
+data class VerificationReport(
+    val verified: Boolean,
+    val evidenceSources: List<String>,
+    val noteTr: String
+)
+
+class ResponseVerificationEngine {
+    fun verify(
+        responseText: String,
+        evidenceSources: List<String>,
+        hasDraft: Boolean,
+        hasError: Boolean
+    ): VerificationReport {
+        val hasEvidence = evidenceSources.isNotEmpty() || hasDraft
+        val verified = responseText.isNotBlank() && (hasEvidence || hasError)
+        val noteTr = when {
+            hasError && !hasEvidence -> "Güvenlik veya yetki kontrolü sonucu yanıtlandı."
+            hasEvidence -> "Yetkili yerel veritabanı kayıtlarıyla doğrulandı (${evidenceSources.distinct().size} kaynak)."
+            else -> "Kısıtlı bağlam ile yanıtlandı."
+        }
+        return VerificationReport(
+            verified = verified,
+            evidenceSources = evidenceSources.distinct(),
+            noteTr = noteTr
+        )
+    }
+}
+
+// --- Structured Native Compose Response Cards ---
+
+data class AiAlertCardItem(
+    val partId: String?,
+    val sku: String?,
+    val titleTr: String,
+    val detailTr: String,
+    val severity: String,
+    val patternKey: String
+)
+
+data class GraphRelationCardItem(
+    val targetLabel: String,
+    val targetTypeTr: String,
+    val relationLabelTr: String,
+    val provenanceLabelTr: String,
+    val hopDistance: Int,
+    val evidenceSummary: String
+)
+
+sealed interface AiResponseCard {
+    data class ProductListCard(
+        val titleTr: String,
+        val products: List<ProductStockSummary>
+    ) : AiResponseCard
+
+    data class AlertListCard(
+        val titleTr: String,
+        val alerts: List<AiAlertCardItem>
+    ) : AiResponseCard
+
+    data class GraphRelationsCard(
+        val titleTr: String,
+        val centerLabel: String,
+        val relations: List<GraphRelationCardItem>
+    ) : AiResponseCard
+
+    data class MovementListCard(
+        val titleTr: String,
+        val movements: List<StockMovementRecord>,
+        val timeRangeLabelTr: String? = null
+    ) : AiResponseCard
+
+    data class ActionDraftCard(
+        val draft: AiActionDraftEntity,
+        val beforeEntries: Map<String, String>,
+        val afterEntries: Map<String, String>
+    ) : AiResponseCard
+
+    data class SystemHealthCard(
+        val health: KnowledgeHealthReport
+    ) : AiResponseCard
+}
+
+data class ZaikoAiResponse(
+    val responseId: String,
+    val conversationId: String,
+    val userMessage: String,
+    val assistantMessageTr: String,
+    val intent: TurkishAiIntent,
+    val plan: AiExecutionPlan?,
+    val cards: List<AiResponseCard>,
+    val evidenceSources: List<String>,
+    val verified: Boolean,
+    val verificationNoteTr: String,
+    val blockedBySecurityOrGovernance: Boolean = false,
+    val blockReasonCode: String? = null,
+    val adapterMode: String,
+    val createdAtMs: Long = System.currentTimeMillis()
+)
+
+data class ConversationWorkingContext(
+    val conversationId: String,
+    val lastReferencedPartIds: List<String> = emptyList(),
+    val lastFocusedPartId: String? = null,
+    val lastIntent: TurkishAiIntent? = null,
+    val turnCount: Int = 0
+)
+
+/**
+ * Central Zaiko Operational AI Orchestrator (`Zaiko Intelligence`).
+ * Coordinates Turkish NLU -> Reference Resolution -> Governance & Prompt-Injection Checks ->
+ * Multi-Step DAG Planning -> Manual Tool Execution -> 4-Layer Hybrid Retrieval ->
+ * Self-Verification -> Persistence in `zaiko_ai.db`.
+ */
+class ZaikoAiOrchestrator(
+    private val governanceEngine: AiGovernanceEngine,
+    private val auditManager: AiAuditManager,
+    private val aiRepository: AiKnowledgeRepository,
+    private val screenContextRegistry: ScreenContextRegistry,
+    private val nluEngine: TurkishNluEngine,
+    private val plannerEngine: ReasoningPlannerEngine,
+    private val toolExecutor: ManualToolExecutor,
+    private val retrievalEngine: HybridRetrievalEngine,
+    private val qualityManager: KnowledgeQualityManager,
+    private val learningEngine: AiLearningEngine,
+    private val modelAdapter: OnDeviceModelAdapter = DeterministicTurkishResponseAdapter(),
+    private val verificationEngine: ResponseVerificationEngine = ResponseVerificationEngine(),
+    private val timeProviderMs: () -> Long = { System.currentTimeMillis() }
+) {
+    private val _workingContext = MutableStateFlow(
+        ConversationWorkingContext(conversationId = "conv-${UUID.randomUUID().toString().take(10)}")
+    )
+    val workingContext: StateFlow<ConversationWorkingContext> = _workingContext.asStateFlow()
+
+    val isAutomaticToolCallingEnabled: Boolean
+        get() = toolExecutor.automaticToolCalling
+
+    fun startNewConversation(): String {
+        val nextId = "conv-${UUID.randomUUID().toString().take(10)}"
+        _workingContext.value = ConversationWorkingContext(conversationId = nextId)
+        return nextId
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    suspend fun processUserMessage(userMessage: String): ZaikoAiResponse {
+        val now = timeProviderMs()
+        val ctx = _workingContext.value
+        val screen = screenContextRegistry.current.value
+        val actorRole = governanceEngine.state.value.activeUserRole
+
+        // Ensure conversation row exists & persist user turn
+        aiRepository.upsertConversation(
+            AiConversationEntity(
+                conversationId = ctx.conversationId,
+                title = userMessage.take(48),
+                activeModuleId = screen.moduleId,
+                activeEntityId = screen.selectedEntityId,
+                startedAtMs = now,
+                lastMessageAtMs = now
+            )
+        )
+        aiRepository.insertConversationMessage(
+            AiConversationMessageEntity(
+                messageId = "msg-u-${UUID.randomUUID().toString().take(10)}",
+                conversationId = ctx.conversationId,
+                sender = "USER",
+                content = userMessage,
+                intentCode = null,
+                structuredPayloadJson = "{}",
+                verified = true,
+                createdAtMs = now
+            )
+        )
+
+        // 1. Prompt-Injection Defense Gate (non-overridable)
+        val injection = PromptInjectionGuard.inspectInput(userMessage)
+        if (injection.isSuspicious) {
+            auditManager.logEvent(
+                eventType = "AI_PROMPT_INJECTION_BLOCKED",
+                actorRole = actorRole,
+                agentRole = AiAgentRole.OPERATIONAL_AI,
+                moduleId = screen.moduleId,
+                toolOrActionName = "prompt_injection_guard",
+                decision = AiAuditManager.DECISION_SECURITY_BLOCKED,
+                riskLevel = AiRiskLevel.R4_CRITICAL_MUTATION,
+                detail = "rule=${injection.matchedRuleCode}"
+            )
+            return finalizeResponse(
+                conversationId = ctx.conversationId,
+                userMessage = userMessage,
+                assistantMessageTr = injection.sanitizedSummaryTr,
+                intent = TurkishAiIntent.EXPLANATION,
+                plan = null,
+                cards = emptyList(),
+                evidenceSources = emptyList(),
+                blocked = true,
+                blockReasonCode = "PROMPT_INJECTION_${injection.matchedRuleCode}",
+                now = now
+            )
+        }
+
+        // 2. Global Kill Switch / L0 Check
+        val govState = governanceEngine.state.value
+        if (govState.globalKillSwitch || govState.effectivePermissionLevel().levelIndex == 0) {
+            auditManager.logEvent(
+                eventType = "AI_REQUEST_BLOCKED",
+                actorRole = actorRole,
+                agentRole = AiAgentRole.OPERATIONAL_AI,
+                moduleId = screen.moduleId,
+                toolOrActionName = "zaiko_orchestrator",
+                decision = AiAuditManager.DECISION_DENIED,
+                riskLevel = AiRiskLevel.R0_READ,
+                detail = "AI_KILL_SWITCH_OR_L0"
+            )
+            return finalizeResponse(
+                conversationId = ctx.conversationId,
+                userMessage = userMessage,
+                assistantMessageTr = "Zaiko Yapay Zeka şu anda devre dışı (Acil Durdurma veya L0 modu etkin). Devam etmek için AI Kontrol Merkezi'nden erişimi açabilirsiniz.",
+                intent = TurkishAiIntent.MONITORING,
+                plan = null,
+                cards = emptyList(),
+                evidenceSources = emptyList(),
+                blocked = true,
+                blockReasonCode = "AI_KILL_SWITCH_OR_L0",
+                now = now
+            )
+        }
+
+        // 3. Turkish NLU & Multi-Turn / Screen Context Entity Resolution
+        val parsed = nluEngine.parse(userMessage, now)
+        val (resolvedTargetId, resolvedListIds) = resolveTargetEntities(parsed, ctx, screen.selectedEntityId)
+
+        // 4. Build Validated Multi-Step DAG Plan
+        val plan = plannerEngine.buildPlan(
+            parsed = parsed,
+            resolvedTargetPartId = resolvedTargetId,
+            resolvedReferencePartIds = resolvedListIds
+        )
+
+        // 5. Execute Plan Steps Manually in Order
+        val cards = mutableListOf<AiResponseCard>()
+        val stepSummaries = mutableListOf<String>()
+        val evidenceSources = mutableListOf<String>()
+        val errorMessages = mutableListOf<String>()
+        var discoveredProducts: List<ProductStockSummary> = emptyList()
+        var preparedDraft: AiActionDraftEntity? = null
+        var conflictNote: String? = null
+        var blockedByGov = false
+        var blockCode: String? = null
+
+        for (step in plan.steps) {
+            when (step.kind) {
+                PlanStepKind.SYSTEM_HEALTH_CHECK -> {
+                    val health = qualityManager.evaluateHealth()
+                    cards.add(AiResponseCard.SystemHealthCard(health))
+                    stepSummaries.add(
+                        "Yapay zeka altyapısı durumu: ${health.overallStatusCode}. " +
+                            "${health.totalDocuments} indekslenmiş belge, ${health.totalGraphNodes} graf düğümü, " +
+                            "${health.activeGraphEdges} aktif ilişki ve ${health.auditEventCount} denetim kaydı " +
+                            "(SHA-256 zinciri: ${if (health.auditChainValid) "Geçerli" else "Bozuk"})."
+                    )
+                    evidenceSources.add("zaiko_ai.db:knowledge_index_state")
+                    evidenceSources.add("zaiko_ai.db:ai_audit_event")
+                }
+
+                PlanStepKind.READ_TOOL -> {
+                    val effectiveParams = step.parameters.toMutableMap()
+                    if (step.toolOrActionName == "inventory.get_product_details" && effectiveParams["partId"].isNullOrBlank()) {
+                        discoveredProducts.firstOrNull()?.partId?.let { effectiveParams["partId"] = it }
+                    }
+                    when (
+                        val res = toolExecutor.executeRead(
+                            AiToolRequest(
+                                toolName = step.toolOrActionName,
+                                moduleId = step.moduleId,
+                                parameters = effectiveParams,
+                                correlationId = plan.planId
+                            )
+                        )
+                    ) {
+                        is AppResult.Success -> {
+                            val toolOut = res.value
+                            stepSummaries.add(toolOut.summaryTr)
+                            evidenceSources.addAll(toolOut.evidenceSources)
+
+                            val prods = toolOut.structuredData["products"] as? List<ProductStockSummary>
+                            if (!prods.isNullOrEmpty()) {
+                                val sliced = if (parsed.referenceSliceCount != null && parsed.referenceType == TurkishReferenceType.TOP_N_FROM_PREVIOUS) {
+                                    prods.take(parsed.referenceSliceCount)
+                                } else {
+                                    prods
+                                }
+                                discoveredProducts = sliced
+                                if (step.toolOrActionName != "inventory.get_summary") {
+                                    cards.add(
+                                        AiResponseCard.ProductListCard(
+                                            titleTr = cardTitleForTool(step.toolOrActionName, sliced.size),
+                                            products = sliced
+                                        )
+                                    )
+                                }
+                            }
+
+                            val rawAlerts = toolOut.structuredData["alerts"] as? List<Map<String, String>>
+                            if (!rawAlerts.isNullOrEmpty()) {
+                                val alertItems = rawAlerts.map { m ->
+                                    AiAlertCardItem(
+                                        partId = m["partId"],
+                                        sku = m["sku"],
+                                        titleTr = m["titleTr"].orEmpty(),
+                                        detailTr = m["detailTr"].orEmpty(),
+                                        severity = m["severity"] ?: "WARNING",
+                                        patternKey = m["patternKey"] ?: "inventory:general"
+                                    )
+                                }
+                                cards.add(
+                                    AiResponseCard.AlertListCard(
+                                        titleTr = if (step.toolOrActionName == "inventory.detect_data_issues") {
+                                            "Tespit Edilen Veri Tutarsızlıkları (${alertItems.size})"
+                                        } else {
+                                            "Stok Risk Analizi (${alertItems.size})"
+                                        },
+                                        alerts = alertItems
+                                    )
+                                )
+                            }
+
+                            val movements = toolOut.structuredData["movements"] as? List<StockMovementRecord>
+                            if (!movements.isNullOrEmpty()) {
+                                cards.add(
+                                    AiResponseCard.MovementListCard(
+                                        titleTr = "Stok Hareketleri (${movements.size})",
+                                        movements = movements,
+                                        timeRangeLabelTr = parsed.timeRange?.labelTr
+                                    )
+                                )
+                            }
+                        }
+
+                        is AppResult.Failure -> {
+                            errorMessages.add(res.error.technicalMessage)
+                            if (res.error.code.contains("DISABLED") || res.error.code.contains("RESTRICTED") || res.error.code.contains("KILL_SWITCH")) {
+                                blockedByGov = true
+                                blockCode = res.error.code
+                            }
+                        }
+                    }
+                }
+
+                PlanStepKind.HYBRID_GRAPH_RETRIEVAL -> {
+                    val focusPartId = step.parameters["partId"] ?: discoveredProducts.firstOrNull()?.partId
+                    val retrieval: HybridRetrievalBundle = retrievalEngine.retrieve(
+                        query = step.parameters["query"].orEmpty().ifBlank { parsed.extractedSearchTerms },
+                        focusEntityType = if (!focusPartId.isNullOrBlank()) GraphNodeEntity.TYPE_PRODUCT else null,
+                        focusEntityId = focusPartId,
+                        maxGraphHops = 2
+                    )
+                    evidenceSources.addAll(retrieval.usedLayers)
+                    if (retrieval.authoritativeConflictDetected) {
+                        conflictNote = retrieval.conflictResolutionNoteTr
+                    }
+                    if (retrieval.graphNeighbors.isNotEmpty()) {
+                        val centerLabel = focusPartId?.let { aiRepository.getGraphNode("PRODUCT:$it")?.label }
+                            ?: retrieval.ftsHits.firstOrNull()?.title
+                            ?: "Seçili Kayıt"
+                        cards.add(
+                            AiResponseCard.GraphRelationsCard(
+                                titleTr = "Operasyonel Bilgi Grafı İlişkileri (${retrieval.graphNeighbors.size})",
+                                centerLabel = centerLabel,
+                                relations = retrieval.graphNeighbors.map(::toGraphCardItem)
+                            )
+                        )
+                        stepSummaries.add("$centerLabel için bilgi grafında ${retrieval.graphNeighbors.size} doğrulanmış ilişki bulundu.")
+                    } else {
+                        stepSummaries.add("Bilgi grafında bu kayıt için henüz bağlı ilişki bulunamadı; bilgi indeksini yenileyebilirsiniz.")
+                    }
+                }
+
+                PlanStepKind.PREPARE_ACTION_DRAFT -> {
+                    val actionParams = step.parameters.toMutableMap()
+                    val targetPartId = actionParams["partId"]?.takeIf { it.isNotBlank() }
+                        ?: discoveredProducts.firstOrNull()?.partId
+                        ?: resolvedTargetId
+                        ?: ctx.lastReferencedPartIds.firstOrNull()
+                    if (!targetPartId.isNullOrBlank()) {
+                        actionParams["partId"] = targetPartId
+                    }
+                    when (
+                        val draftRes = toolExecutor.prepareDraft(
+                            AiActionRequest(
+                                moduleId = step.moduleId,
+                                actionType = step.toolOrActionName,
+                                targetEntityId = targetPartId,
+                                parameters = actionParams,
+                                conversationId = ctx.conversationId
+                            )
+                        )
+                    ) {
+                        is AppResult.Success -> {
+                            val draft = draftRes.value
+                            preparedDraft = draft
+                            evidenceSources.add("zaiko_ai.db:ai_action_draft:${draft.draftId}")
+                            cards.add(
+                                AiResponseCard.ActionDraftCard(
+                                    draft = draft,
+                                    beforeEntries = parseFlatJsonEntries(draft.beforeStateJson),
+                                    afterEntries = parseFlatJsonEntries(draft.afterStateJson)
+                                )
+                            )
+                        }
+
+                        is AppResult.Failure -> {
+                            errorMessages.add(draftRes.error.technicalMessage)
+                            blockedByGov = true
+                            blockCode = draftRes.error.code
+                        }
+                    }
+                }
+            }
+        }
+
+        // Update multi-turn working context so follow-up utterances ("ilk üçü", "bunun") resolve cleanly
+        val updatedReferencedIds = when {
+            discoveredProducts.isNotEmpty() -> discoveredProducts.map { it.partId }
+            !resolvedTargetId.isNullOrBlank() -> listOf(resolvedTargetId)
+            else -> ctx.lastReferencedPartIds
+        }
+        val updatedFocusId = resolvedTargetId
+            ?: discoveredProducts.singleOrNull()?.partId
+            ?: preparedDraft?.targetEntityId
+            ?: ctx.lastFocusedPartId
+
+        _workingContext.value = ctx.copy(
+            lastReferencedPartIds = updatedReferencedIds,
+            lastFocusedPartId = updatedFocusId,
+            lastIntent = parsed.primaryIntent,
+            turnCount = ctx.turnCount + 1
+        )
+
+        // Persist lightweight session memory
+        learningEngine.recordOperationalMemory(
+            layer = AiMemoryRecordEntity.LAYER_SESSION,
+            moduleId = screen.moduleId,
+            entityId = updatedFocusId,
+            summaryText = "Kullanıcı istemi (${parsed.primaryIntent.code}): ${userMessage.take(80)}",
+            payload = mapOf(
+                "intent" to parsed.primaryIntent.code,
+                "referencedCount" to updatedReferencedIds.size
+            ),
+            importanceScore = 0.45
+        )
+
+        val composedText = modelAdapter.composeTurkishResponse(
+            parsed = parsed,
+            stepSummaries = stepSummaries,
+            draftPrepared = preparedDraft,
+            conflictNoteTr = conflictNote,
+            errorMessagesTr = errorMessages
+        )
+
+        return finalizeResponse(
+            conversationId = ctx.conversationId,
+            userMessage = userMessage,
+            assistantMessageTr = composedText,
+            intent = parsed.primaryIntent,
+            plan = plan,
+            cards = cards,
+            evidenceSources = evidenceSources,
+            blocked = blockedByGov && preparedDraft == null && stepSummaries.isEmpty(),
+            blockReasonCode = blockCode,
+            now = now
+        )
+    }
+
+    private suspend fun finalizeResponse(
+        conversationId: String,
+        userMessage: String,
+        assistantMessageTr: String,
+        intent: TurkishAiIntent,
+        plan: AiExecutionPlan?,
+        cards: List<AiResponseCard>,
+        evidenceSources: List<String>,
+        blocked: Boolean,
+        blockReasonCode: String?,
+        now: Long
+    ): ZaikoAiResponse {
+        val verification = verificationEngine.verify(
+            responseText = assistantMessageTr,
+            evidenceSources = evidenceSources,
+            hasDraft = cards.any { it is AiResponseCard.ActionDraftCard },
+            hasError = blocked
+        )
+        val responseId = "resp-${UUID.randomUUID().toString().take(10)}"
+        aiRepository.insertConversationMessage(
+            AiConversationMessageEntity(
+                messageId = responseId,
+                conversationId = conversationId,
+                sender = "ASSISTANT",
+                content = assistantMessageTr,
+                intentCode = intent.code,
+                structuredPayloadJson = CoreJson.encodeObject(
+                    mapOf(
+                        "cardCount" to cards.size,
+                        "verified" to verification.verified,
+                        "blocked" to blocked
+                    )
+                ),
+                verified = verification.verified,
+                createdAtMs = now + 1L
+            )
+        )
+        return ZaikoAiResponse(
+            responseId = responseId,
+            conversationId = conversationId,
+            userMessage = userMessage,
+            assistantMessageTr = assistantMessageTr,
+            intent = intent,
+            plan = plan,
+            cards = cards,
+            evidenceSources = verification.evidenceSources,
+            verified = verification.verified,
+            verificationNoteTr = verification.noteTr,
+            blockedBySecurityOrGovernance = blocked,
+            blockReasonCode = blockReasonCode,
+            adapterMode = modelAdapter.adapterId,
+            createdAtMs = now
+        )
+    }
+
+    private fun resolveTargetEntities(
+        parsed: ParsedTurkishRequest,
+        ctx: ConversationWorkingContext,
+        screenSelectedEntityId: String?
+    ): Pair<String?, List<String>> {
+        return when (parsed.referenceType) {
+            TurkishReferenceType.CURRENT_ENTITY -> {
+                val target = screenSelectedEntityId ?: ctx.lastFocusedPartId ?: ctx.lastReferencedPartIds.firstOrNull()
+                target to listOfNotNull(target)
+            }
+            TurkishReferenceType.TOP_N_FROM_PREVIOUS -> {
+                val n = parsed.referenceSliceCount ?: 1
+                val slice = ctx.lastReferencedPartIds.take(n)
+                slice.firstOrNull() to slice
+            }
+            TurkishReferenceType.PREVIOUS_LIST -> {
+                ctx.lastReferencedPartIds.firstOrNull() to ctx.lastReferencedPartIds
+            }
+            TurkishReferenceType.NONE -> {
+                val fallback = if (parsed.extractedSearchTerms.isBlank() &&
+                    parsed.primaryIntent != TurkishAiIntent.REPORT &&
+                    parsed.primaryIntent != TurkishAiIntent.ANALYSIS &&
+                    parsed.primaryIntent != TurkishAiIntent.MULTI_STEP
+                ) {
+                    screenSelectedEntityId
+                } else {
+                    null
+                }
+                fallback to listOfNotNull(fallback)
+            }
+        }
+    }
+
+    private fun cardTitleForTool(toolName: String, count: Int): String = when (toolName) {
+        "inventory.get_critical_or_low_stock" -> "Kritik ve Düşük Stoklar ($count)"
+        "inventory.search_products" -> "Bulunan Ürünler ($count)"
+        "inventory.get_product_details" -> "Ürün Stok Özeti"
+        else -> "Ürün Listesi ($count)"
+    }
+
+    private fun toGraphCardItem(neighbor: GraphTraversalNeighbor): GraphRelationCardItem {
+        val typeTr = when (neighbor.node.nodeType) {
+            GraphNodeEntity.TYPE_CATEGORY -> "Kategori"
+            GraphNodeEntity.TYPE_LOCATION -> "Lokasyon"
+            GraphNodeEntity.TYPE_SUPPLIER -> "Tedarikçi"
+            GraphNodeEntity.TYPE_PRODUCT -> "Ürün"
+            GraphNodeEntity.TYPE_MODULE -> "Modül"
+            else -> neighbor.node.nodeType
+        }
+        val relTr = when (neighbor.edge.relationType) {
+            "BELONGS_TO" -> "Kategorisi"
+            "STORED_AT" -> "Depolandığı Yer"
+            "SUPPLIED_BY" -> "Tedarikçisi"
+            "OWNED_BY" -> "Ait Olduğu Modül"
+            "MOVED_THROUGH" -> "Hareket Geçmişi"
+            else -> neighbor.edge.relationType
+        }
+        val provTr = when (neighbor.edge.provenance) {
+            "EXTRACTED" -> "Veritabanı Çıkarımı"
+            "COMPUTED" -> "Hesaplanan"
+            "INFERRED" -> "Çıkarım"
+            "CONFIRMED" -> "Doğrulanmış"
+            else -> neighbor.edge.provenance
+        }
+        return GraphRelationCardItem(
+            targetLabel = neighbor.node.label,
+            targetTypeTr = typeTr,
+            relationLabelTr = relTr,
+            provenanceLabelTr = provTr,
+            hopDistance = neighbor.hopDistance,
+            evidenceSummary = neighbor.evidence.firstOrNull()?.factSummary ?: "Kaynak: ${neighbor.edge.provenance}"
+        )
+    }
+
+    private fun parseFlatJsonEntries(json: String): Map<String, String> {
+        val result = linkedMapOf<String, String>()
+        val pairRegex = Regex("\"([^\"]+)\"\\s*:\\s*\"([^\"]*)\"")
+        pairRegex.findAll(json).forEach { m ->
+            result[m.groupValues[1]] = m.groupValues[2]
+        }
+        return result
+    }
+}

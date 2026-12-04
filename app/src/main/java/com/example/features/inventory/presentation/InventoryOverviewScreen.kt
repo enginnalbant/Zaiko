@@ -74,7 +74,8 @@ fun InventoryWorkspaceScreen(
     snackbarHostState: SnackbarHostState,
     listDensity: ZaikoListDensity,
     onToggleDensity: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onOpenAiAssistant: (() -> Unit)? = null
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
@@ -108,6 +109,7 @@ fun InventoryWorkspaceScreen(
             onOpenStockOut = { viewModel.openSheet(InventorySheetState.StockOutSheet(activeDetail.summary.partId)) },
             onOpenTransfer = { viewModel.openSheet(InventorySheetState.StockTransferSheet(activeDetail.summary.partId)) },
             onOpenAdjustment = { viewModel.openSheet(InventorySheetState.StockAdjustmentSheet(activeDetail.summary.partId)) },
+            onOpenAiAssistant = onOpenAiAssistant,
             modifier = modifier
         )
     } else {
@@ -125,6 +127,7 @@ fun InventoryWorkspaceScreen(
             onOpenProductDetails = viewModel::openProductDetails,
             onOpenAddProduct = { viewModel.openSheet(InventorySheetState.AddProductSheet) },
             onResetFilters = viewModel::resetFilters,
+            onOpenAiAssistant = onOpenAiAssistant,
             modifier = modifier
         )
     }
@@ -215,6 +218,7 @@ private fun InventoryOverviewContent(
     onOpenProductDetails: (String) -> Unit,
     onOpenAddProduct: () -> Unit,
     onResetFilters: () -> Unit,
+    onOpenAiAssistant: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val tokens = ZaikoThemeAccess.tokens
@@ -236,6 +240,15 @@ private fun InventoryOverviewContent(
             subtitle = subtitleText,
             showBrandMark = true,
             actions = {
+                if (onOpenAiAssistant != null) {
+                    ZaikoIconButton(
+                        icon = ZaikoIcons.Ai,
+                        contentDescriptionText = "Zaiko AI Asistanı aç",
+                        onClick = onOpenAiAssistant,
+                        tint = tokens.semantic.brandPrimary,
+                        modifier = Modifier.testTag("top_open_ai_button")
+                    )
+                }
                 ZaikoIconButton(
                     icon = ZaikoIcons.Tune,
                     contentDescriptionText = if (listDensity == ZaikoListDensity.COMPACT) "Rahat görünüme geç" else "Kompakt görünüme geç",

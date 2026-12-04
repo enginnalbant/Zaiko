@@ -60,7 +60,8 @@ fun ProductDetailScreen(
     onOpenStockOut: () -> Unit,
     onOpenTransfer: () -> Unit,
     onOpenAdjustment: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onOpenAiAssistant: (() -> Unit)? = null
 ) {
     val tokens = ZaikoThemeAccess.tokens
     val summary = detail.summary
@@ -74,7 +75,17 @@ fun ProductDetailScreen(
         ZaikoTopAppBar(
             title = summary.name,
             subtitle = "SKU: ${summary.sku}",
-            onBackClick = onBack
+            onBackClick = onBack,
+            actions = {
+                if (onOpenAiAssistant != null) {
+                    com.example.design.components.buttons.ZaikoIconButton(
+                        icon = ZaikoIcons.Ai,
+                        contentDescriptionText = "Zaiko AI ile bu ürünü incele",
+                        onClick = onOpenAiAssistant,
+                        tint = tokens.semantic.brandPrimary
+                    )
+                }
+            }
         )
 
         Box(

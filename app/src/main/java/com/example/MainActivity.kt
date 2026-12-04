@@ -40,10 +40,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.bootstrap.DependencyContainer
 import com.example.bootstrap.ZaikoApplication
+import com.example.core.ai.access.ScreenContext
 import com.example.design.components.badges.ZaikoBadgeVariant
 import com.example.design.components.buttons.ZaikoButton
 import com.example.design.components.buttons.ZaikoButtonSize
 import com.example.design.components.buttons.ZaikoButtonVariant
+import com.example.design.components.buttons.ZaikoIconButton
 import com.example.design.components.cards.ZaikoCard
 import com.example.design.components.cards.ZaikoKpiCard
 import com.example.design.components.inputs.ZaikoToggleRow
@@ -62,6 +64,10 @@ import com.example.design.theme.ZaikoThemeAccess
 import com.example.design.theme.ZaikoThemeMode
 import com.example.design.theme.ZaikoUiPreferences
 import com.example.design.tokens.ZaikoWindowWidthClass
+import com.example.features.ai.presentation.AiAssistantScreen
+import com.example.features.ai.presentation.AiControlCenterScreen
+import com.example.features.ai.presentation.AiViewModel
+import com.example.features.ai.presentation.KnowledgeCoverageScreen
 import com.example.features.inventory.domain.FixedQuantity
 import com.example.features.inventory.presentation.InventorySheetState
 import com.example.features.inventory.presentation.InventoryViewModel
@@ -73,12 +79,15 @@ import com.example.ui.theme.ZaikoTheme
 private enum class FullScreenToolOverlay {
     NONE,
     DESIGN_SYSTEM_GALLERY,
-    CORE_INFRASTRUCTURE_CONSOLE
+    CORE_INFRASTRUCTURE_CONSOLE,
+    AI_ASSISTANT,
+    AI_CONTROL_CENTER,
+    AI_KNOWLEDGE_COVERAGE
 }
 
 /**
  * Zaiko Main Activity hosting the adaptive Precision Commerce Navigation Shell:
- * Ana Sayfa • Stoklar (Live Inventory Stage 1) • Satın Alma (Staged) • Diğer (Settings, Gallery & Core Console).
+ * Ana Sayfa • Stoklar (Live Inventory Stage 1) • Satın Alma (Staged) • Diğer (AI Control Center, Knowledge Coverage, Settings, Gallery & Core Console).
  */
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -105,8 +114,62 @@ private fun ZaikoAppRoot(
     val inventoryViewModel: InventoryViewModel = viewModel(
         factory = InventoryViewModel.Factory(container)
     )
+    val aiViewModel: AiViewModel = viewModel(
+        factory = AiViewModel.Factory(container)
+    )
     val inventoryState by inventoryViewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+
+    // Publish live structured screen context to Zaiko Intelligence (never pixel scraping)
+    androidx.compose.runtime.LaunchedEffect(
+        activeDestination,
+        inventoryState.selectedPartId,
+        inventoryState.selectedProductDetail?.summary?.name,
+        inventoryState.filter.searchQuery,
+        inventoryState.products.size
+    ) {
+        val selectedSummary = inventoryState.selectedProductDetail?.summary
+        val screenContext = when {
+            activeDestination == ZaikoPrimaryDestination.STOKLAR && selectedSummary != null -> ScreenContext(
+                screenId = "inventory_product_detail",
+                moduleId = "inventory",
+                screenTitleTr = "Ürün Detayı",
+                selectedEntityType = "PRODUCT",
+                selectedEntityId = selectedSummary.partId,
+                selectedEntityLabel = "${selectedSummary.name} (${selectedSummary.sku})",
+                visibleEntityIds = listOf(selectedSummary.partId)
+            )
+            activeDestination == ZaikoPrimaryDestination.STOKLAR -> ScreenContext(
+                screenId = "inventory_overview",
+                moduleId = "inventory",
+                screenTitleTr = "Stok Yönetimi",
+                activeSearchQuery = inventoryState.filter.searchQuery,
+                activeFilterSummaryTr = if (inventoryState.filter.activeFilterCount > 0) {
+                    "${inventoryState.filter.activeFilterCount} filtre etkin"
+                } else {
+                    "Tüm aktif ürünler"
+                },
+                visibleEntityIds = inventoryState.products.take(20).map { it.partId }
+            )
+            activeDestination == ZaikoPrimaryDestination.ANA_SAYFA -> ScreenContext(
+                screenId = "home_dashboard",
+                moduleId = "inventory",
+                screenTitleTr = "Ana Sayfa Özeti",
+                visibleEntityIds = inventoryState.products.take(10).map { it.partId }
+            )
+            activeDestination == ZaikoPrimaryDestination.SATIN_ALMA -> ScreenContext(
+                screenId = "procurement_staged",
+                moduleId = "procurement",
+                screenTitleTr = "Satın Alma"
+            )
+            else -> ScreenContext(
+                screenId = "more_tools",
+                moduleId = "inventory",
+                screenTitleTr = "Sistem Araçları"
+            )
+        }
+        container.screenContextRegistry.update(screenContext)
+    }
 
     ZaikoTheme(
         themeMode = uiPrefs.themeMode,
@@ -114,6 +177,34 @@ private fun ZaikoAppRoot(
         listDensity = uiPrefs.listDensity
     ) {
         when (activeOverlay) {
+            FullScreenToolOverlay.AI_ASSISTANT -> {
+                AiAssistantScreen(
+                    viewModel = aiViewModel,
+                    onBack = { activeOverlay = FullScreenToolOverlay.NONE },
+                    onOpenControlCenter = { activeOverlay = FullScreenToolOverlay.AI_CONTROL_CENTER },
+                    onOpenKnowledgeCoverage = { activeOverlay = FullScreenToolOverlay.AI_KNOWLEDGE_COVERAGE },
+                    onSelectProduct = { partId ->
+                        activeOverlay = FullScreenToolOverlay.NONE
+                        activeDestination = ZaikoPrimaryDestination.STOKLAR
+                        inventoryViewModel.openProductDetails(partId)
+                    }
+                )
+            }
+
+            FullScreenToolOverlay.AI_CONTROL_CENTER -> {
+                AiControlCenterScreen(
+                    viewModel = aiViewModel,
+                    onBack = { activeOverlay = FullScreenToolOverlay.NONE }
+                )
+            }
+
+            FullScreenToolOverlay.AI_KNOWLEDGE_COVERAGE -> {
+                KnowledgeCoverageScreen(
+                    viewModel = aiViewModel,
+                    onBack = { activeOverlay = FullScreenToolOverlay.NONE }
+                )
+            }
+
             FullScreenToolOverlay.DESIGN_SYSTEM_GALLERY -> {
                 DesignSystemGalleryScreen(
                     preferences = uiPrefs,
@@ -213,7 +304,8 @@ private fun ZaikoAppRoot(
                                             onQuickAddProduct = {
                                                 activeDestination = ZaikoPrimaryDestination.STOKLAR
                                                 inventoryViewModel.openSheet(InventorySheetState.AddProductSheet)
-                                            }
+                                            },
+                                            onOpenAiAssistant = { activeOverlay = FullScreenToolOverlay.AI_ASSISTANT }
                                         )
                                     }
 
@@ -229,7 +321,8 @@ private fun ZaikoAppRoot(
                                                     ZaikoListDensity.COMFORTABLE
                                                 }
                                                 themeController.setListDensity(next)
-                                            }
+                                            },
+                                            onOpenAiAssistant = { activeOverlay = FullScreenToolOverlay.AI_ASSISTANT }
                                         )
                                     }
 
@@ -246,6 +339,9 @@ private fun ZaikoAppRoot(
                                             onDensityChange = themeController::setListDensity,
                                             onReducedMotionChange = themeController::setReducedMotion,
                                             onVerifyLedger = inventoryViewModel::verifyLedgerIntegrity,
+                                            onOpenAiAssistant = { activeOverlay = FullScreenToolOverlay.AI_ASSISTANT },
+                                            onOpenAiControlCenter = { activeOverlay = FullScreenToolOverlay.AI_CONTROL_CENTER },
+                                            onOpenKnowledgeCoverage = { activeOverlay = FullScreenToolOverlay.AI_KNOWLEDGE_COVERAGE },
                                             onOpenDesignGallery = { activeOverlay = FullScreenToolOverlay.DESIGN_SYSTEM_GALLERY },
                                             onOpenCoreConsole = { activeOverlay = FullScreenToolOverlay.CORE_INFRASTRUCTURE_CONSOLE }
                                         )
@@ -267,14 +363,23 @@ private fun HomeSummaryPlaceholderScreen(
     criticalCount: Int,
     onOpenInventory: () -> Unit,
     onOpenCritical: () -> Unit,
-    onQuickAddProduct: () -> Unit
+    onQuickAddProduct: () -> Unit,
+    onOpenAiAssistant: () -> Unit
 ) {
     val tokens = ZaikoThemeAccess.tokens
     Column(modifier = Modifier.fillMaxSize()) {
         ZaikoTopAppBar(
             title = "Zaiko",
             subtitle = "Operasyon Özeti • Çevrimdışı Hazır",
-            showBrandMark = true
+            showBrandMark = true,
+            actions = {
+                ZaikoIconButton(
+                    icon = ZaikoIcons.Ai,
+                    contentDescriptionText = "Zaiko AI Asistanı aç",
+                    onClick = onOpenAiAssistant,
+                    tint = tokens.semantic.brandPrimary
+                )
+            }
         )
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             LazyColumn(
@@ -336,6 +441,21 @@ private fun HomeSummaryPlaceholderScreen(
                         }
                     }
                 }
+                item {
+                    ZaikoCard {
+                        ZaikoSectionHeader(
+                            title = "Zaiko Intelligence",
+                            subtitle = "Çevrimdışı Türkçe operasyonel asistan, bilgi grafı ve onaylı işlem taslakları"
+                        )
+                        ZaikoButton(
+                            text = "Zaiko AI Asistanını Aç",
+                            onClick = onOpenAiAssistant,
+                            variant = ZaikoButtonVariant.SECONDARY,
+                            leadingIcon = ZaikoIcons.Ai,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
             }
         }
     }
@@ -376,6 +496,9 @@ private fun MoreMenuScreen(
     onDensityChange: (ZaikoListDensity) -> Unit,
     onReducedMotionChange: (Boolean) -> Unit,
     onVerifyLedger: () -> Unit,
+    onOpenAiAssistant: () -> Unit,
+    onOpenAiControlCenter: () -> Unit,
+    onOpenKnowledgeCoverage: () -> Unit,
     onOpenDesignGallery: () -> Unit,
     onOpenCoreConsole: () -> Unit
 ) {
@@ -383,7 +506,7 @@ private fun MoreMenuScreen(
     Column(modifier = Modifier.fillMaxSize()) {
         ZaikoTopAppBar(
             title = "Diğer ve Sistem Araçları",
-            subtitle = "Görünüm tercihleri, çekirdek konsolu ve tasarım galerisi"
+            subtitle = "Zaiko AI Yönetimi, görünüm tercihleri ve çekirdek konsolu"
         )
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             LazyColumn(
@@ -393,6 +516,36 @@ private fun MoreMenuScreen(
                 contentPadding = PaddingValues(tokens.spacing.screenHorizontal),
                 verticalArrangement = Arrangement.spacedBy(tokens.spacing.space4)
             ) {
+                item {
+                    ZaikoCard(elevated = true) {
+                        ZaikoSectionHeader(
+                            title = "Zaiko AI Yönetimi ve Bilgi Altyapısı",
+                            subtitle = "Asistan, yetki/kill switch kontrol merkezi, bilgi grafı ve SHA-256 denetim defteri"
+                        )
+                        ZaikoButton(
+                            text = "Zaiko AI Asistanını Aç",
+                            onClick = onOpenAiAssistant,
+                            variant = ZaikoButtonVariant.PRIMARY,
+                            leadingIcon = ZaikoIcons.Ai,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        ZaikoButton(
+                            text = "AI Kontrol Merkezi (Yetki ve Denetim)",
+                            onClick = onOpenAiControlCenter,
+                            variant = ZaikoButtonVariant.SECONDARY,
+                            leadingIcon = ZaikoIcons.Settings,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        ZaikoButton(
+                            text = "AI Bilgi Kapsamı ve Graf Sağlığı",
+                            onClick = onOpenKnowledgeCoverage,
+                            variant = ZaikoButtonVariant.OUTLINED,
+                            leadingIcon = ZaikoIcons.Analytics,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+
                 item {
                     ZaikoCard {
                         ZaikoSectionHeader(title = "Görünüm ve Erişilebilirlik")
