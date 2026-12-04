@@ -87,7 +87,8 @@ private enum class FullScreenToolOverlay {
     AI_KNOWLEDGE_COVERAGE,
     AI_MODEL_AND_PERFORMANCE,
     DATABASE_AND_GRAPH_CONTROL,
-    MULTIPLATFORM_STUDIO
+    MULTIPLATFORM_STUDIO,
+    SYSTEMS_11_21_HUB
 }
 
 /**
@@ -105,6 +106,14 @@ class MainActivity : ComponentActivity() {
         setContent {
             ZaikoAppRoot(container = container, themeController = themeController)
         }
+    }
+
+    /** Section 21.2 & 21.6: Foreground-only physical KEYCODE_CAMERA shortcut when SmartIdentifierInput is focused. */
+    override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent?): Boolean {
+        if (com.example.features.systems.presentation.ZaikoHardwareCameraKeyCoordinator.handleForegroundKeyDown(keyCode)) {
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
     }
 }
 
@@ -261,6 +270,12 @@ private fun ZaikoAppRoot(
                 )
             }
 
+            FullScreenToolOverlay.SYSTEMS_11_21_HUB -> {
+                com.example.features.systems.presentation.Systems11To21HubScreen(
+                    onBack = { activeOverlay = FullScreenToolOverlay.NONE }
+                )
+            }
+
             FullScreenToolOverlay.CORE_INFRASTRUCTURE_CONSOLE -> {
                 val foundationViewModel: FoundationViewModel = viewModel(
                     factory = FoundationViewModel.Factory(container)
@@ -378,6 +393,7 @@ private fun ZaikoAppRoot(
                                             onOpenDatabaseAndGraphControl = { activeOverlay = FullScreenToolOverlay.DATABASE_AND_GRAPH_CONTROL },
                                             onOpenDesignGallery = { activeOverlay = FullScreenToolOverlay.DESIGN_SYSTEM_GALLERY },
                                             onOpenMultiPlatformStudio = { activeOverlay = FullScreenToolOverlay.MULTIPLATFORM_STUDIO },
+                                            onOpenSystems11To21Hub = { activeOverlay = FullScreenToolOverlay.SYSTEMS_11_21_HUB },
                                             onOpenCoreConsole = { activeOverlay = FullScreenToolOverlay.CORE_INFRASTRUCTURE_CONSOLE }
                                         )
                                     }
@@ -538,6 +554,7 @@ private fun MoreMenuScreen(
     onOpenDatabaseAndGraphControl: () -> Unit,
     onOpenDesignGallery: () -> Unit,
     onOpenMultiPlatformStudio: () -> Unit,
+    onOpenSystems11To21Hub: () -> Unit,
     onOpenCoreConsole: () -> Unit
 ) {
     val tokens = ZaikoThemeAccess.tokens
@@ -659,6 +676,13 @@ private fun MoreMenuScreen(
                             onClick = onOpenDesignGallery,
                             variant = ZaikoButtonVariant.OUTLINED,
                             leadingIcon = ZaikoIcons.Dashboard,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        ZaikoButton(
+                            text = "Sistemler 11–21 Merkezi (Finans, Cari, Takvim, Barkod)",
+                            onClick = onOpenSystems11To21Hub,
+                            variant = ZaikoButtonVariant.PRIMARY,
+                            leadingIcon = ZaikoIcons.Barcode,
                             modifier = Modifier.fillMaxWidth()
                         )
                         ZaikoButton(

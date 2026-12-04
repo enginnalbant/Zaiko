@@ -21,6 +21,8 @@ import {
   ZaikoStockThresholdBulletGauge
 } from './components/ZaikoChartsAndGraph';
 import { MultiClientSyncCoordinator } from './engines/sync-and-platform-port';
+import { SmartIdentifierInput } from './components/SmartIdentifierInput';
+import { FinanceAccountingCalcPanel, WorkNotifCalendarPanel } from './components/Systems11To21Panels';
 
 export interface WindowsNativeDesktopCapabilities {
   isWindowsDesktop: boolean;
@@ -32,6 +34,8 @@ type NavRouteId =
   | 'dashboard'
   | 'inventory'
   | 'procurement'
+  | 'finance'
+  | 'work'
   | 'analytics'
   | 'ai'
   | 'sync'
@@ -40,8 +44,10 @@ type NavRouteId =
 
 const NAV_ITEMS: Array<{ id: NavRouteId; labelTr: string; shortTr: string; icon: React.FC<{ size?: number }> }> = [
   { id: 'dashboard', labelTr: 'Ana Sayfa Kokpiti', shortTr: 'Özet', icon: ZaikoSvgIcons.Dashboard },
-  { id: 'inventory', labelTr: 'Stoklar & Hareket', shortTr: 'Stoklar', icon: ZaikoSvgIcons.Inventory },
+  { id: 'inventory', labelTr: 'Stoklar & Barkod', shortTr: 'Stoklar', icon: ZaikoSvgIcons.Inventory },
   { id: 'procurement', labelTr: 'Satın Alma & Teklif', shortTr: 'Tedarik', icon: ZaikoSvgIcons.Procurement },
+  { id: 'finance', labelTr: 'Finans • Cari • Hesaplama', shortTr: 'Finans', icon: ZaikoSvgIcons.Analytics },
+  { id: 'work', labelTr: 'Bildirim • Takvim • Görev', shortTr: 'Çalışma', icon: ZaikoSvgIcons.SyncHub },
   { id: 'analytics', labelTr: 'Analitik & Raporlar', shortTr: 'Analitik', icon: ZaikoSvgIcons.Analytics },
   { id: 'ai', labelTr: 'Zaiko AI Asistanı', shortTr: 'Zaiko AI', icon: ZaikoSvgIcons.AiSpark },
   { id: 'sync', labelTr: 'Senkronizasyon & Cihaz', shortTr: 'Eşitleme', icon: ZaikoSvgIcons.SyncHub },
@@ -1738,6 +1744,22 @@ export const ZaikoMultiPlatformWorkspace: React.FC<{
                   )}
 
                   {/* ===================== 8. DISPLAY, DCI-P3, OLED, FONT TREE & FPS STUDIO ===================== */}
+                  {activeRoute === 'finance' && (
+                    <FinanceAccountingCalcPanel
+                      apiBaseUrl={coordinator.getApiBaseUrl()}
+                      products={products}
+                      onNotify={triggerToast}
+                    />
+                  )}
+
+                  {activeRoute === 'work' && (
+                    <WorkNotifCalendarPanel
+                      apiBaseUrl={coordinator.getApiBaseUrl()}
+                      products={products}
+                      onNotify={triggerToast}
+                    />
+                  )}
+
                   {activeRoute === 'studio' && (
                     <>
                       <div className="zk-two-col">
@@ -2121,6 +2143,20 @@ export const ZaikoMultiPlatformWorkspace: React.FC<{
                   </>
                 ) : (
                   <>
+                    <div>
+                      <label style={{ fontSize: '0.78rem', fontWeight: 600, display: 'block', marginBottom: 4 }}>
+                        Ürün / Barkod / QR Seçimi (Klavye + USB HID + Entegre Kamera)
+                      </label>
+                      <SmartIdentifierInput
+                        products={products}
+                        apiBaseUrl={coordinator.getApiBaseUrl()}
+                        mode={activeModal.kind === 'STOCK_ISSUE' ? 'STOCK_OUT' : 'STOCK_IN'}
+                        onSelectCandidate={(cand, src) => {
+                          setSelectedPartId(cand.stockItemId);
+                          triggerToast(`Barkod/QR seçildi (${src}): ${cand.sku} — miktarı girip onaylayın.`);
+                        }}
+                      />
+                    </div>
                     <div>
                       <label style={{ fontSize: '0.78rem', fontWeight: 600 }}>
                         Miktar ({selectedProduct?.unitSymbol || 'adet'})

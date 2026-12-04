@@ -28,4 +28,12 @@ Cargo.lock
 *.db-wal
 *.db-shm
 backend/data/
+keystore.properties
+*.jks
+*.keystore
+release/*/
+release/android/
+release/html/
+release/release-manifest.json
+release/SHA256SUMS.txt
 

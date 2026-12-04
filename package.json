@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Zaiko Multi-Platform Ecosystem — Shared Domain Core, Central Modular Monolith Sync Hub, Web PWA Client & Windows Tauri Desktop Client",
+  "description": "Zaiko Multi-Platform Ecosystem — Systems 1-21 Shared Domain Core, Central Modular Monolith Sync Hub, Web PWA Client & Windows Tauri Desktop Client",
   "workspaces": [
     "shared/domain-core",
     "shared/ui-workspace",
@@ -14,13 +14,19 @@
   "scripts": {
     "tokens:generate": "node tooling/codegen/generate-tokens.mjs",
     "test:domain": "node --test shared/domain-core/tests/*.test.mjs",
-    "test:backend": "node --test backend/tests/*.test.mjs",
+    "test:backend": "node --no-warnings --test backend/tests/*.test.mjs",
+    "test:rust": "cargo test --manifest-path apps/windows/src-tauri/Cargo.toml",
     "test:all-js": "npm run tokens:generate && npm run test:domain && npm run test:backend",
     "dev:backend": "node backend/src/server.mjs",
     "dev:web": "npm --workspace @zaiko/web run dev",
     "dev:windows": "npm --workspace @zaiko/windows run dev",
     "build:web": "npm --workspace @zaiko/web run build",
-    "build:windows": "npm --workspace @zaiko/windows run build"
+    "build:web:production": "npm --workspace @zaiko/web run build",
+    "build:web:export": "node scripts/release/build-all.mjs",
+    "build:html:preview": "node scripts/release/build-all.mjs",
+    "build:windows": "npm --workspace @zaiko/windows run build",
+    "verify:web:production": "node scripts/release/build-all.mjs",
+    "verify:release:all": "node scripts/release/build-all.mjs"
   },
   "engines": {
     "node": ">=22.0.0"

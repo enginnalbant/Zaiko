@@ -115,3 +115,156 @@ paths:
       responses:
         '200':
           description: Ledger consistency report
+  /v1/compatibility:
+    get:
+      operationId: getCompatibilityManifest
+      summary: API, sync protocol, application schema, and AI schema compatibility manifest
+      responses:
+        '200':
+          description: Compatibility manifest
+  /v1/systems/snapshot:
+    get:
+      operationId: getSystems11To21Snapshot
+      summary: Unified Systems 11-21 operational snapshot filtered by caller role
+      responses:
+        '200':
+          description: Systems 11-21 snapshot
+  /v1/notifications:
+    get:
+      operationId: listNotifications
+      summary: List in-app notifications with separated delivery attempts and digest summary
+      responses:
+        '200': { description: Notification inbox }
+    post:
+      operationId: createNotification
+      summary: Create deduplicated notification and route to eligible channels
+      responses:
+        '201': { description: Notification created or deduplicated }
+  /v1/notifications/{notificationId}/read:
+    post:
+      operationId: markNotificationRead
+      summary: Mark notification read across clients
+      responses:
+        '200': { description: Updated notification }
+  /v1/devices/{deviceId}/notification-endpoints:
+    post:
+      operationId: registerNotificationEndpoint
+      summary: Register platform push endpoint (Android FCM / Web Push / Windows Native)
+      responses:
+        '201': { description: Endpoint registered }
+  /v1/devices/{deviceId}/notification-endpoints/{endpointId}:
+    delete:
+      operationId: revokeNotificationEndpoint
+      summary: Revoke single device notification endpoint without affecting other devices
+      responses:
+        '200': { description: Endpoint revoked }
+  /v1/calendar/events:
+    get:
+      operationId: listCalendarEvents
+      summary: List calendar events with domain source links and conflict warnings
+      responses:
+        '200': { description: Calendar events }
+    post:
+      operationId: createCalendarEvent
+      summary: Create DST-safe calendar event with constrained RFC 5545 RRULE support
+      responses:
+        '201': { description: Event created }
+  /v1/calendar/export.ics:
+    get:
+      operationId: exportCalendarIcs
+      summary: Controlled iCalendar (ICS) export
+      responses:
+        '200': { description: text/calendar ICS export }
+  /v1/reminders:
+    get:
+      operationId: listReminders
+      summary: List reminders and occurrence history
+      responses:
+        '200': { description: Reminders list }
+    post:
+      operationId: createReminder
+      summary: Create time/threshold reminder with allowlisted condition DSL
+      responses:
+        '201': { description: Reminder created }
+  /v1/tasks:
+    get:
+      operationId: listTasks
+      summary: List tasks with checklists and dependency graph
+      responses:
+        '200': { description: Tasks list }
+    post:
+      operationId: createTask
+      summary: Create task with DFS dependency-cycle validation
+      responses:
+        '201': { description: Task created }
+        '409': { description: Dependency cycle rejected }
+  /v1/tasks/{taskId}/transition:
+    post:
+      operationId: transitionTask
+      summary: Validate task state machine, mandatory checklist, and optimistic concurrency
+      responses:
+        '200': { description: Task transitioned }
+        '409': { description: Optimistic concurrency conflict }
+        '422': { description: Mandatory checklist or dependency gate failed }
+  /v1/widgets/dashboard:
+    get:
+      operationId: getWidgetDashboard
+      summary: Role-filtered declarative Smart Widget dashboard projections
+      responses:
+        '200': { description: Permission-scoped widgets }
+  /v1/calculations/evaluate:
+    post:
+      operationId: evaluateDeterministicCalculation
+      summary: System 16 exact decimal calculation with policy version and audit trace
+      responses:
+        '200': { description: Calculation envelope }
+  /v1/finance/payments/drafts:
+    post:
+      operationId: createPaymentDraft
+      summary: Idempotent payment draft creation
+      responses:
+        '201': { description: Payment draft created }
+  /v1/finance/payments/{paymentId}/approve:
+    post:
+      operationId: approvePayment
+      summary: Approve pending payment draft
+      responses:
+        '200': { description: Payment approved }
+  /v1/finance/payments/{paymentId}/post:
+    post:
+      operationId: postPayment
+      summary: Post immutable payment, allocate to open document, and generate balanced Cari/GL journal
+      responses:
+        '200': { description: Payment posted }
+  /v1/accounting/journals:
+    post:
+      operationId: createJournalEntry
+      summary: Create double-entry balanced journal entry with period-close guard
+      responses:
+        '201': { description: Journal created }
+        '422': { description: Unbalanced journal or closed period }
+  /v1/accounting/journals/{journalId}/reverse:
+    post:
+      operationId: reverseJournalEntry
+      summary: Create immutable reversal journal entry for posted ledger corrections
+      responses:
+        '201': { description: Reversal journal posted }
+  /v1/procurement/receipts:
+    post:
+      operationId: acceptGoodsReceipt
+      summary: Atomically accept goods receipt and create idempotent stock receipt movement
+      responses:
+        '201': { description: Goods receipt accepted }
+  /v1/procurement/quotes/compare:
+    post:
+      operationId: compareSupplierQuotes
+      summary: Normalize pack sizes, currencies, shipping, discounts, and taxes to compare landed cost
+      responses:
+        '200': { description: Normalized quote comparison }
+  /v1/inventory/barcodes/resolve:
+    post:
+      operationId: resolveBarcodeIdentifier
+      summary: System 21 deterministic barcode/QR resolution (never auto-commits stock movements)
+      responses:
+        '200': { description: exact_match | multiple_matches | no_match | invalid_format | not_authorized }
+

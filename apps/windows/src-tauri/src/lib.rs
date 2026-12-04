@@ -1,6 +1,7 @@
 pub mod database;
 pub mod hardware_and_updater;
 pub mod security_and_assets;
+pub mod systems_11_21;
 
 use database::{DualDbHealthReport, LocalOutboxEntry, WindowsDualDatabaseEngine};
 use hardware_and_updater::{HidBarcodeScannerEngine, ScanEventResult, StockLabelSpec, ThermalLabelPrintEngine};
@@ -348,5 +349,41 @@ mod tests {
             min_schema_version: 2,
         };
         assert!(SignedUpdateEngine::verify_package("2.0.0", &manifest, pkg, "zaiko_release_key_v1").unwrap());
+    }
+
+    #[test]
+    fn test_systems_11_18_21_native_parity() {
+        use crate::systems_11_21::{
+            build_windows_notification_envelope, parse_native_barcode, validate_double_entry_minor,
+        };
+
+        let ntf = build_windows_notification_envelope(
+            "ntf_1",
+            "Kritik Stok",
+            "Hidrolik Valf stoğu azaldı",
+            "PRODUCT",
+            "part_hid_040",
+        )
+        .unwrap();
+        assert_eq!(ntf.deep_link_route, "/inventory/part_hid_040");
+        assert_eq!(ntf.delivery_status, "pending");
+
+        let qr = parse_native_barcode(
+            r#"{"schema":"zaiko.stock-item","version":1,"entityId":"part_hid_040","tenantHint":"t1"}"#,
+        );
+        assert!(qr.valid);
+        assert_eq!(qr.format, "ZAIKO_INTERNAL_QR");
+        assert_eq!(qr.entity_id.as_deref(), Some("part_hid_040"));
+
+        let blocked = parse_native_barcode("https://untrusted.example/redirect");
+        assert!(!blocked.valid);
+        assert!(blocked.blocked_external_url);
+
+        let ean = parse_native_barcode("8690000123452");
+        assert!(ean.valid);
+        assert_eq!(ean.format, "EAN_13");
+
+        assert_eq!(validate_double_entry_minor(&[(100_000, 0), (0, 100_000)]).unwrap(), 100_000);
+        assert!(validate_double_entry_minor(&[(100_000, 0), (0, 90_000)]).is_err());
     }
 }

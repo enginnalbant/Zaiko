@@ -62,6 +62,10 @@ export class MultiClientSyncCoordinator {
     this.persistence = opts.persistence;
   }
 
+  getApiBaseUrl(): string {
+    return this.apiBaseUrl;
+  }
+
   subscribe(fn: () => void): () => void {
     this.listeners.add(fn);
     return () => this.listeners.delete(fn);
