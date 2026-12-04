@@ -360,4 +360,66 @@ interface ZaikoAiDao {
 
     @Query("SELECT * FROM ai_workflow_step WHERE taskId = :taskId ORDER BY stepOrder ASC")
     suspend fun listWorkflowSteps(taskId: String): List<AiWorkflowStepEntity>
+
+    // --- Central AI Resource Registry (Schema v3) ---
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertIndexedResource(resource: AiIndexedResourceEntity)
+
+    @Query("SELECT * FROM ai_indexed_resources WHERE sourceUri = :sourceUri LIMIT 1")
+    suspend fun getIndexedResourceByUri(sourceUri: String): AiIndexedResourceEntity?
+
+    @Query("SELECT * FROM ai_indexed_resources ORDER BY lastIndexedAtMs DESC")
+    suspend fun listIndexedResources(): List<AiIndexedResourceEntity>
+
+    @Query("SELECT COUNT(*) FROM ai_indexed_resources")
+    suspend fun countIndexedResources(): Int
+
+    @Query("DELETE FROM ai_indexed_resources")
+    suspend fun clearAllIndexedResources()
+
+    // --- Idempotent Source Event Consumption Ledger (Schema v3) ---
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertProcessedSourceEventIfNew(event: AiProcessedSourceEventEntity): Long
+
+    @Query("SELECT * FROM ai_processed_source_events ORDER BY processedAtMs DESC LIMIT :limit")
+    suspend fun listProcessedSourceEvents(limit: Int = 50): List<AiProcessedSourceEventEntity>
+
+    @Query("SELECT COUNT(*) FROM ai_processed_source_events")
+    suspend fun countProcessedSourceEvents(): Int
+
+    // --- Candidate Knowledge Graph Relationships (Schema v3) ---
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertGraphCandidate(candidate: AiGraphCandidateEntity)
+
+    @Query("SELECT * FROM ai_graph_candidates WHERE candidateId = :candidateId LIMIT 1")
+    suspend fun getGraphCandidate(candidateId: String): AiGraphCandidateEntity?
+
+    @Query("SELECT * FROM ai_graph_candidates WHERE verificationStatus = :status ORDER BY updatedAtMs DESC")
+    suspend fun listCandidatesByStatus(status: String): List<AiGraphCandidateEntity>
+
+    @Query("SELECT * FROM ai_graph_candidates ORDER BY updatedAtMs DESC")
+    suspend fun listAllCandidates(): List<AiGraphCandidateEntity>
+
+    @Query("SELECT * FROM ai_graph_candidates WHERE (sourceNodeId = :nodeId OR targetNodeId = :nodeId) AND verificationStatus IN ('CANDIDATE', 'VALIDATED') ORDER BY confidenceScore DESC")
+    suspend fun listCandidatesForNode(nodeId: String): List<AiGraphCandidateEntity>
+
+    @Query("UPDATE ai_graph_candidates SET verificationStatus = :status, rationaleTr = :rationaleTr, updatedAtMs = :updatedAtMs WHERE candidateId = :candidateId")
+    suspend fun updateCandidateStatus(candidateId: String, status: String, rationaleTr: String, updatedAtMs: Long)
+
+    // --- Document & Asset Chunks (Schema v3) ---
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertDocumentChunks(chunks: List<AiDocumentChunkEntity>)
+
+    @Query("SELECT * FROM ai_document_chunks WHERE assetId = :assetId ORDER BY chunkIndex ASC")
+    suspend fun listDocumentChunksForAsset(assetId: String): List<AiDocumentChunkEntity>
+
+    @Query("SELECT COUNT(*) FROM ai_document_chunks")
+    suspend fun countDocumentChunks(): Int
+
+    @Query("DELETE FROM ai_document_chunks")
+    suspend fun clearAllDocumentChunks()
 }

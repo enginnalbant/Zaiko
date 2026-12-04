@@ -520,3 +520,119 @@ data class AiWorkflowStepEntity(
     val errorCode: String? = null,
     val updatedAtMs: Long
 )
+
+/**
+ * Central AI Resource Registry (`zaiko_ai.db` v3 via AI_MIGRATION_2_3).
+ * Tracks every authoritative business record or asset URI indexed into AI memory/search.
+ */
+@Entity(
+    tableName = "ai_indexed_resources",
+    indices = [
+        Index(value = ["sourceUri"], unique = true),
+        Index(value = ["moduleId", "indexStatus"]),
+        Index(value = ["sourceEntityType"])
+    ]
+)
+data class AiIndexedResourceEntity(
+    @PrimaryKey val resourceId: String,
+    val sourceUri: String,
+    val sourceDatabase: String,
+    val sourceTable: String,
+    val sourceEntityType: String,
+    val sourceEntityId: String,
+    val moduleId: String,
+    val resourceVersion: Long,
+    val contentHash: String,
+    val indexProfile: String,
+    val searchPermissions: String,
+    val lastSourceUpdateMs: Long,
+    val lastIndexedAtMs: Long,
+    val indexStatus: String
+) {
+    companion object {
+        const val STATUS_INDEXED = "INDEXED"
+        const val STATUS_STALE = "STALE"
+        const val STATUS_FAILED = "FAILED"
+        const val STATUS_PARTIAL_METADATA_ONLY = "PARTIAL_METADATA_ONLY"
+    }
+}
+
+/**
+ * Idempotent Event Outbox Consumption Ledger (`zaiko_ai.db` v3).
+ * Unique index on `(sourceInstallationId, eventId)` guarantees duplicate outbox deliveries never double-index.
+ */
+@Entity(
+    tableName = "ai_processed_source_events",
+    indices = [
+        Index(value = ["sourceInstallationId", "eventId"], unique = true),
+        Index(value = ["processedAtMs"])
+    ]
+)
+data class AiProcessedSourceEventEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val sourceInstallationId: String,
+    val eventId: String,
+    val eventType: String,
+    val entityUri: String? = null,
+    val entityVersion: Long = 1L,
+    val processedAtMs: Long,
+    val processingStatus: String
+)
+
+/**
+ * Unverified AI Graph Relationship Candidates (`zaiko_ai.db` v3).
+ * Speculative AI extraction findings remain isolated here until deterministically validated or confirmed.
+ */
+@Entity(
+    tableName = "ai_graph_candidates",
+    indices = [
+        Index(value = ["verificationStatus", "updatedAtMs"]),
+        Index(value = ["sourceNodeId"]),
+        Index(value = ["targetNodeId"])
+    ]
+)
+data class AiGraphCandidateEntity(
+    @PrimaryKey val candidateId: String,
+    val sourceNodeId: String,
+    val relationType: String,
+    val targetNodeId: String,
+    val evidenceSourceUri: String,
+    val extractionMethod: String,
+    val confidenceScore: Double,
+    val verificationStatus: String,
+    val rationaleTr: String,
+    val createdAtMs: Long,
+    val updatedAtMs: Long
+) {
+    companion object {
+        const val STATUS_CANDIDATE = "CANDIDATE"
+        const val STATUS_VALIDATED = "VALIDATED"
+        const val STATUS_PROMOTED = "PROMOTED"
+        const val STATUS_REJECTED = "REJECTED"
+    }
+}
+
+/**
+ * Document & Asset Search Chunks (`zaiko_ai.db` v3).
+ */
+@Entity(
+    tableName = "ai_document_chunks",
+    indices = [
+        Index(value = ["sourceUri"]),
+        Index(value = ["assetId"]),
+        Index(value = ["assetId", "chunkIndex"], unique = true)
+    ]
+)
+data class AiDocumentChunkEntity(
+    @PrimaryKey val chunkId: String,
+    val sourceUri: String,
+    val assetId: String,
+    val chunkIndex: Int,
+    val pageOrSheetRef: String,
+    val contentText: String,
+    val normalizedText: String,
+    val contentHash: String,
+    val extractorVersion: String,
+    val createdAtMs: Long
+)
+

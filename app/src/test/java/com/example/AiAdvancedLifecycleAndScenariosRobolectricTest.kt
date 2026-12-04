@@ -132,13 +132,17 @@ class AiAdvancedLifecycleAndScenariosRobolectricTest {
 
         // Resource adaptation: thermal throttling / battery saver / low storage block loading/downloads
         val normalBudget = ResourceBudget(
-            operatingProfile = OperatingProfile.PROFILE_A_FULL_CAPABLE,
+            operatingProfile = OperatingProfile.PROFILE_A_FULL_AI,
             pressure = ResourcePressure.NORMAL,
-            cacheBudgetMb = 64,
             maxConcurrentBackgroundJobs = 2,
+            inMemoryCacheLimitMb = 64,
+            maxDbParallelQueries = 4,
+            aiInferencePermittedNow = true,
+            aiPreferredBackend = "GPU",
+            suspendNonCriticalMaintenance = false,
+            reasonCodes = emptyList(),
             architectureAiPermitted = true,
-            operationalAiPermitted = true,
-            aiPreferredBackend = "GPU"
+            operationalAiPermitted = true
         )
         assertFalse(mgr.evaluateResourcePolicy(AiAgentRole.OPERATIONAL_AI, normalBudget, thermalThrottled = true).permitted)
         assertFalse(mgr.evaluateResourcePolicy(AiAgentRole.OPERATIONAL_AI, normalBudget, batterySaverEnabled = true).permitted)

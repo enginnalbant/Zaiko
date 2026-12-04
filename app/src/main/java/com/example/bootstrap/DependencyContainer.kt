@@ -6,6 +6,7 @@ import com.example.core.ai.access.AICapabilityRegistry
 import com.example.core.ai.access.ApplicationCommandGateway
 import com.example.core.ai.access.ApplicationDataGateway
 import com.example.core.ai.access.ScreenContextRegistry
+import com.example.core.ai.agents.AiAgentRolesCoordinator
 import com.example.core.ai.audit.AiAuditManager
 import com.example.core.ai.database.AiDatabaseMigrationRegistry
 import com.example.core.ai.database.AiKnowledgeRepository
@@ -16,10 +17,12 @@ import com.example.core.ai.gateway.ArchitectureAiModelAdapter
 import com.example.core.ai.gateway.OperationalAiModelAdapter
 import com.example.core.ai.gateway.UnifiedAiGateway
 import com.example.core.ai.governance.AiGovernanceEngine
+import com.example.core.ai.indexing.DocumentIndexingEngine
 import com.example.core.ai.knowledge.AiKnowledgeIndexer
 import com.example.core.ai.knowledge.HybridRetrievalEngine
 import com.example.core.ai.knowledge.KnowledgeQualityManager
 import com.example.core.ai.learning.AiLearningEngine
+import com.example.core.ai.learning.AiSelfCorrectionEngine
 import com.example.core.ai.learning.AutonomousMonitoringCoordinator
 import com.example.core.ai.maintenance.AiBackupCoordinator
 import com.example.core.ai.maintenance.AiKnowledgeReconciler
@@ -36,6 +39,7 @@ import com.example.core.ai.runtime.AiRuntimeManager
 import com.example.core.ai.runtime.IsolatedContractAiRuntimeManager
 import com.example.core.ai.supervisor.AiArchitectureSupervisor
 import com.example.core.ai.workflow.DurableWorkflowOrchestrator
+import com.example.core.assets.AssetStorageEngine
 import com.example.core.background.BackgroundTaskEngine
 import com.example.core.background.BackgroundTaskRegistry
 import com.example.core.background.InMemoryTaskSchedulerBackend
@@ -59,6 +63,7 @@ import com.example.core.contracts.RunHealthCheckUseCase
 import com.example.core.contracts.RunSupervisorAnalysisUseCase
 import com.example.core.contracts.UpdateConfigurationUseCase
 import com.example.core.contracts.ValidateArchitectureUseCase
+import com.example.core.database.DatabaseConnectionManager
 import com.example.core.database.DatabaseInfrastructureRepository
 import com.example.core.database.MigrationRegistry
 import com.example.core.database.QueryMonitor
@@ -68,9 +73,11 @@ import com.example.core.device.DeviceIntelligenceEngine
 import com.example.core.diagnostics.DiagnosticsManager
 import com.example.core.events.EventDispatcher
 import com.example.core.events.EventOutboxStore
+import com.example.core.graph.ApplicationGraphEngine
 import com.example.core.lifecycle.LifecycleManager
 import com.example.core.modules.ModuleRegistry
 import com.example.core.policy.PolicyEngine
+import com.example.core.registry.ApplicationScreenWorkflowRegistry
 import com.example.core.resources.AdaptiveResourceManager
 import com.example.core.security.SecurityEngine
 import com.example.core.services.AiGatewayService
@@ -238,7 +245,16 @@ class DependencyContainer(
         diagnosticsManager = diagnosticsManager
     )
 
-    // Phase 4 Inventory Module (Data, Domain, Use Cases, Integration)
+    // Phase 4 Application Graph (zaiko_foundation.db v4), Asset Storage Engine & Inventory Module
+    val applicationGraphEngine = ApplicationGraphEngine(database = database)
+    val assetStorageEngine = AssetStorageEngine(
+        context = appContext,
+        database = database,
+        appGraphEngine = applicationGraphEngine,
+        eventDispatcher = eventDispatcher
+    )
+    val applicationScreenWorkflowRegistry = ApplicationScreenWorkflowRegistry(database = database)
+
     val inventoryRepository = InventoryRepository(
         database = database,
         queryMonitor = queryMonitor,
@@ -246,7 +262,8 @@ class DependencyContainer(
         searchService = searchService,
         notificationService = notificationService,
         eventDispatcher = eventDispatcher,
-        errorManager = errorManager
+        errorManager = errorManager,
+        appGraphEngine = applicationGraphEngine
     )
     val quickActionRegistry = QuickActionRegistry(permissionService = permissionService)
     val inventoryModule = InventoryModule(
@@ -264,12 +281,17 @@ class DependencyContainer(
     val verifyStockLedgerIntegrityUseCase = VerifyStockLedgerIntegrityUseCase(inventoryRepository)
     val updateMinimumStockUseCase = UpdateMinimumStockUseCase(inventoryRepository)
 
-    // Phase 5: Dedicated AI Knowledge Database (zaiko_ai.db v2) & Complete Enterprise On-Device AI Stack
+    // Phase 5+: Dedicated AI Knowledge Database (zaiko_ai.db v3) & Isolated Dual-DB Manager
     val aiDatabaseMigrationRegistry = AiDatabaseMigrationRegistry.defaultRegistry()
     val aiKnowledgeDatabase: ZaikoAiKnowledgeDatabase = ZaikoAiKnowledgeDatabase.build(
         context = appContext,
         migrationRegistry = aiDatabaseMigrationRegistry,
         inMemoryForTests = inMemoryDatabaseForTests
+    )
+    val databaseConnectionManager = DatabaseConnectionManager(
+        context = appContext,
+        appDatabase = database,
+        aiDatabase = aiKnowledgeDatabase
     )
     val aiKnowledgeRepository = AiKnowledgeRepository(aiKnowledgeDatabase)
     val aiGovernanceEngine = AiGovernanceEngine()
@@ -324,7 +346,9 @@ class DependencyContainer(
     val hybridRetrievalEngine = HybridRetrievalEngine(
         aiRepository = aiKnowledgeRepository,
         dataGateway = applicationDataGateway,
-        indexer = aiKnowledgeIndexer
+        indexer = aiKnowledgeIndexer,
+        applicationGraphEngine = applicationGraphEngine,
+        screenWorkflowRegistry = applicationScreenWorkflowRegistry
     )
     val knowledgeQualityManager = KnowledgeQualityManager(aiRepository = aiKnowledgeRepository)
     val aiKnowledgeReconciler = AiKnowledgeReconciler(
@@ -332,7 +356,31 @@ class DependencyContainer(
         aiRepository = aiKnowledgeRepository,
         indexer = aiKnowledgeIndexer,
         qualityManager = knowledgeQualityManager,
-        eventDispatcher = eventDispatcher
+        eventDispatcher = eventDispatcher,
+        installationId = databaseConnectionManager.installationId
+    )
+    val documentIndexingEngine = DocumentIndexingEngine(
+        assetStorageEngine = assetStorageEngine,
+        aiRepository = aiKnowledgeRepository
+    )
+    val aiSelfCorrectionEngine = AiSelfCorrectionEngine(
+        capabilityRegistry = aiCapabilityRegistry,
+        aiRepository = aiKnowledgeRepository,
+        dataGateway = applicationDataGateway,
+        aiKnowledgeIndexer = aiKnowledgeIndexer,
+        applicationGraphEngine = applicationGraphEngine,
+        auditManager = aiAuditManager
+    )
+    val aiAgentRolesCoordinator = AiAgentRolesCoordinator(
+        databaseConnectionManager = databaseConnectionManager,
+        applicationGraphEngine = applicationGraphEngine,
+        assetStorageEngine = assetStorageEngine,
+        aiRepository = aiKnowledgeRepository,
+        aiKnowledgeIndexer = aiKnowledgeIndexer,
+        documentIndexingEngine = documentIndexingEngine,
+        selfCorrectionEngine = aiSelfCorrectionEngine,
+        eventDispatcher = eventDispatcher,
+        auditManager = aiAuditManager
     )
     val aiBackupCoordinator = AiBackupCoordinator(
         sandboxRootDir = appContext.filesDir,
@@ -365,7 +413,8 @@ class DependencyContainer(
         promptEngine = promptManagementEngine,
         contextAssemblyEngine = dynamicContextAssemblyEngine,
         workflowOrchestrator = durableWorkflowOrchestrator,
-        unifiedGateway = unifiedAiGateway
+        unifiedGateway = unifiedAiGateway,
+        screenWorkflowRegistry = applicationScreenWorkflowRegistry
     )
     val aiEvaluationEngine = AiEvaluationEngine(
         nluEngine = turkishNluEngine,
@@ -479,6 +528,13 @@ class DependencyContainer(
         serviceRegistry.register("ai_capability_registry", aiCapabilityRegistry)
         serviceRegistry.register("ai_knowledge_repository", aiKnowledgeRepository)
         serviceRegistry.register("zaiko_ai_orchestrator", zaikoAiOrchestrator)
+        serviceRegistry.register("database_connection_manager", databaseConnectionManager)
+        serviceRegistry.register("application_graph_engine", applicationGraphEngine)
+        serviceRegistry.register("asset_storage_engine", assetStorageEngine)
+        serviceRegistry.register("screen_workflow_registry", applicationScreenWorkflowRegistry)
+        serviceRegistry.register("document_indexing_engine", documentIndexingEngine)
+        serviceRegistry.register("ai_self_correction_engine", aiSelfCorrectionEngine)
+        serviceRegistry.register("ai_agent_roles_coordinator", aiAgentRolesCoordinator)
         serviceRegistry.register("architecture_validator", architectureValidator)
         serviceRegistry.register("background_registry", backgroundTaskRegistry)
         serviceRegistry.register("background_task_engine", backgroundTaskEngine)

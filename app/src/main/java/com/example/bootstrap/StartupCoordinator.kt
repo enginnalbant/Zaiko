@@ -123,6 +123,7 @@ class StartupCoordinator(
 
             container.lifecycleManager.transition("database_engine", ComponentState.INITIALIZING)
             container.dbRepository.initializeMetadata(container.versionManager.versions.architectureVersion)
+            container.applicationScreenWorkflowRegistry.seedDefaultsIfEmpty()
             if (!container.eventDispatcher.hasOutboxStore()) {
                 container.eventDispatcher.attachOutboxStore(RoomEventOutboxStore(container.dbRepository))
             }
@@ -188,8 +189,10 @@ class StartupCoordinator(
                     }
                     container.promptManagementEngine.seedDefaultsIfEmpty()
                     container.aiCapabilityRegistry.syncRegistriesToDatabase()
+                    container.applicationGraphEngine.reconcileFromRelationalTables()
                     container.aiKnowledgeIndexer.startEventSubscription()
                     container.aiKnowledgeIndexer.rebuildAllModules()
+                    container.aiAgentRolesCoordinator.runDataCuratorSync()
                     container.lifecycleManager.transition("ai_runtime_contracts", ComponentState.READY)
                     container.lifecycleManager.transition("ai_supervisor", ComponentState.READY)
                     container.lifecycleManager.transition("zaiko_intelligence", ComponentState.READY)

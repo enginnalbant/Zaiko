@@ -219,6 +219,7 @@ fun AiAssistantScreen(
                                 add("Kritik stokları göster")
                                 add("Veri tutarsızlıklarını tara")
                                 add("Sistem sağlığı nedir?")
+                                add("Stok girişi nasıl yapılır?")
                                 if (state.activeScreenContext.selectedEntityId != null) {
                                     add("Bu ürünün ilişkileri neler?")
                                     add("Bu ürüne 10 adet giriş taslağı hazırla")
@@ -674,6 +675,52 @@ private fun AiStructuredCardItem(
                                     text = "Denetim Kayıtları: ${h.auditEventCount} • SHA-256 Zincir: ${if (h.auditChainValid) "Geçerli" else "Bozuk"}",
                                     style = MaterialTheme.typography.bodySmall
                                 )
+                            }
+                        }
+                    }
+
+                    is AiResponseCard.WorkflowGuideCard -> {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            shape = tokens.shapes.small,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(card.titleTr, style = MaterialTheme.typography.labelLarge)
+                                card.workflows.forEach { wf ->
+                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(
+                                            text = wf.titleTr,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Text(
+                                            text = wf.purposeTr,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Text(
+                                            text = wf.stepSequenceTr,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Text(
+                                            text = "Kurallar: ${wf.validationRulesTr}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                                card.screens.forEach { scr ->
+                                    Text(
+                                        text = "Ekran: ${scr.screenNameTr} (${scr.route}) — ${scr.helpContentTr}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = tokens.semantic.brandPrimary
+                                    )
+                                }
                             }
                         }
                     }

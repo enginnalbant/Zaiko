@@ -41,3 +41,17 @@ Implemented in `HybridRetrievalEngine`:
 ## 4. Automatic Future Module Integration (`AIModuleProvider`)
 Every future Zaiko feature module (Procurement, Suppliers, Analytics, Reporting) joins `Zaiko Intelligence` simply by implementing `AIModuleProvider` and registering with `AICapabilityRegistry`, automatically advancing through the readiness pipeline:
 `REGISTERED -> CAPABILITIES_DECLARED -> INDEX_INITIALIZED -> GRAPH_LINKED -> TOOLS_VALIDATED -> AI_READY`.
+
+## 5. Dual-Database, Dual-Graph & Four Logical Agent Roles (`zaiko_foundation.db` v4 + `zaiko_ai.db` v3)
+1. **Two Physically Separate Graph Layers**:
+   - **Verified Application Graph (`zaiko_foundation.db`)**: Maintained transactionally by `ApplicationGraphEngine` with `app_graph_nodes`, `app_graph_edges`, and `app_graph_edge_sources`. Uses bounded SQLite `WITH RECURSIVE` CTEs (depth clamp + cycle protection) and stores **zero AI confidence scores**.
+   - **AI Knowledge Graph & Candidates (`zaiko_ai.db`)**: Stores temporal semantic relationships (`graph_node`, `graph_edge`, `graph_evidence`) plus unverified extracted edges in `ai_graph_candidates` (`CANDIDATE` -> `VALIDATED` -> user-confirmed `PROMOTED` or `REJECTED`).
+2. **Controlled Asset & Document Indexing Pipeline**:
+   - `AssetStorageEngine` stores files strictly under app-private `zaiko_assets/` with staged writes, SHA-256 verification, deduplication, and `HAS_ASSET` graph edges — zero binary BLOBs in SQLite.
+   - `DocumentIndexingEngine` extracts and chunks text/metadata into `ai_document_chunks`, FTS4 `knowledge_document`, and `ai_indexed_resources` (`PARTIAL_METADATA_ONLY` fallback when binary content extractors are unavailable).
+3. **Four Cooperating Logical AI Agent Roles (`AiAgentRolesCoordinator`)**:
+   - **Zaiko Assistant (`Zaiko Asistan`)**: Turkish dialogue, screen/workflow guidance (`ApplicationScreenWorkflowRegistry`), dual-graph retrieval, and approval-gated action drafts.
+   - **Data Curator (`Veri Küratörü`)**: Idempotent outbox draining via `ai_processed_source_events` (`UNIQUE(sourceInstallationId, eventId)`), resource registration, and document chunking.
+   - **Knowledge Analyst (`Bilgi Analisti`)**: Deterministic validation of `ai_graph_candidates` endpoints and operational pattern inspection.
+   - **Database Guardian (`Veritabanı Koruyucusu`)**: Dual-DB health checks (`DatabaseConnectionManager`), asset SHA-256 integrity checks, and `AiSelfCorrectionEngine` (repairs only derived AI structures and never alters authoritative business tables).
+

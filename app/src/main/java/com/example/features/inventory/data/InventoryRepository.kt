@@ -21,6 +21,7 @@ import com.example.core.database.UnitOfMeasureEntity
 import com.example.core.database.ZaikoFoundationDatabase
 import com.example.core.events.CoreEvent
 import com.example.core.events.EventDispatcher
+import com.example.core.graph.ApplicationGraphEngine
 import com.example.core.services.NotificationService
 import com.example.core.services.NotificationSeverity
 import com.example.core.services.SearchDocument
@@ -154,7 +155,8 @@ class InventoryRepository(
     private val searchService: SearchService,
     private val notificationService: NotificationService,
     private val eventDispatcher: EventDispatcher,
-    private val errorManager: ErrorManager
+    private val errorManager: ErrorManager,
+    private val appGraphEngine: ApplicationGraphEngine? = null
 ) : InventoryQueryContract, RepositoryContract {
 
     override val repositoryId: String = "inventory_repository"
@@ -382,10 +384,13 @@ class InventoryRepository(
                         }
 
                         val createdBalances = mutableListOf<StockBalanceEntity>()
+                        var openingLoc: StockLocationEntity? = null
+                        var openingMovementId: String? = null
                         if (cmd.openingQuantityMilli > 0L) {
                             val loc = cmd.openingLocationId?.let { dao.getLocationById(it) }
                                 ?: dao.getActiveLocations().firstOrNull()
                                 ?: throw IllegalStateException("MISSING_STOCK_LOCATION")
+                            openingLoc = loc
 
                             val stockItemId = "stk_${UUID.randomUUID().toString().take(12)}"
                             dao.upsertStockItem(
@@ -415,9 +420,11 @@ class InventoryRepository(
                             dao.upsertBalance(balance)
                             createdBalances.add(balance)
 
+                            val movId = "mov_${UUID.randomUUID().toString().take(12)}"
+                            openingMovementId = movId
                             dao.insertMovement(
                                 StockMovementEntity(
-                                    id = "mov_${UUID.randomUUID().toString().take(12)}",
+                                    id = movId,
                                     partId = partId,
                                     stockItemId = stockItemId,
                                     movementType = StockMovementEntity.TYPE_OPENING_BALANCE,
@@ -434,6 +441,14 @@ class InventoryRepository(
                                 )
                             )
                         }
+
+                        appGraphEngine?.syncProductCreatedInsideTx(
+                            part = part,
+                            category = cat,
+                            openingLocation = openingLoc,
+                            movementId = openingMovementId,
+                            nowMs = now
+                        )
 
                         val locsById = dao.getActiveLocations().associateBy { it.id }
                         toProductSummary(part, createdBalances, cat, unit, locsById, null)
@@ -537,23 +552,31 @@ class InventoryRepository(
                         )
 
                         val movementId = "mov_${UUID.randomUUID().toString().take(12)}"
-                        dao.insertMovement(
-                            StockMovementEntity(
-                                id = movementId,
-                                partId = part.id,
-                                stockItemId = stockItemId,
-                                movementType = StockMovementEntity.TYPE_STOCK_RECEIVED,
-                                quantityMilli = cmd.quantityMilli,
-                                destinationLocationId = loc.id,
-                                unitCostMinor = cmd.unitCostMinor,
-                                currencyCode = cmd.currencyCode.uppercase(),
-                                referenceId = cmd.referenceId,
-                                referenceType = if (cmd.referenceId != null) "MANUAL_RECEIPT" else null,
-                                reason = cmd.reason.trim().ifEmpty { "Stok girişi" },
-                                createdBy = "USER_OPERATOR",
-                                idempotencyKey = cmd.idempotencyKey,
-                                createdAtMs = now
-                            )
+                        val movement = StockMovementEntity(
+                            id = movementId,
+                            partId = part.id,
+                            stockItemId = stockItemId,
+                            movementType = StockMovementEntity.TYPE_STOCK_RECEIVED,
+                            quantityMilli = cmd.quantityMilli,
+                            destinationLocationId = loc.id,
+                            unitCostMinor = cmd.unitCostMinor,
+                            currencyCode = cmd.currencyCode.uppercase(),
+                            referenceId = cmd.referenceId,
+                            referenceType = if (cmd.referenceId != null) "MANUAL_RECEIPT" else null,
+                            reason = cmd.reason.trim().ifEmpty { "Stok girişi" },
+                            createdBy = "USER_OPERATOR",
+                            idempotencyKey = cmd.idempotencyKey,
+                            createdAtMs = now
+                        )
+                        dao.insertMovement(movement)
+
+                        val supplierEntity = cmd.supplierId?.let { dao.getSupplierById(it) }
+                        appGraphEngine?.syncStockMovementInsideTx(
+                            part = part,
+                            sourceLoc = null,
+                            destLoc = loc,
+                            supplier = supplierEntity,
+                            movement = movement
                         )
 
                         if (cmd.unitCostMinor != null) {
@@ -660,22 +683,28 @@ class InventoryRepository(
                         )
 
                         val movementId = "mov_${UUID.randomUUID().toString().take(12)}"
-                        dao.insertMovement(
-                            StockMovementEntity(
-                                id = movementId,
-                                partId = part.id,
-                                stockItemId = existingItem?.id,
-                                movementType = StockMovementEntity.TYPE_STOCK_ISSUED,
-                                quantityMilli = cmd.quantityMilli,
-                                sourceLocationId = loc.id,
-                                currencyCode = part.currencyCode,
-                                referenceId = cmd.referenceId,
-                                referenceType = if (cmd.referenceId != null) "MANUAL_ISSUE" else null,
-                                reason = cmd.reason.trim(),
-                                createdBy = "USER_OPERATOR",
-                                idempotencyKey = cmd.idempotencyKey,
-                                createdAtMs = now
-                            )
+                        val movement = StockMovementEntity(
+                            id = movementId,
+                            partId = part.id,
+                            stockItemId = existingItem?.id,
+                            movementType = StockMovementEntity.TYPE_STOCK_ISSUED,
+                            quantityMilli = cmd.quantityMilli,
+                            sourceLocationId = loc.id,
+                            currencyCode = part.currencyCode,
+                            referenceId = cmd.referenceId,
+                            referenceType = if (cmd.referenceId != null) "MANUAL_ISSUE" else null,
+                            reason = cmd.reason.trim(),
+                            createdBy = "USER_OPERATOR",
+                            idempotencyKey = cmd.idempotencyKey,
+                            createdAtMs = now
+                        )
+                        dao.insertMovement(movement)
+                        appGraphEngine?.syncStockMovementInsideTx(
+                            part = part,
+                            sourceLoc = loc,
+                            destLoc = null,
+                            supplier = null,
+                            movement = movement
                         )
                         dao.updatePart(part.copy(updatedAtMs = now))
 
@@ -982,24 +1011,23 @@ class InventoryRepository(
                         // Record both immutable transfer sides
                         val outMovId = "mov_${UUID.randomUUID().toString().take(12)}"
                         val inMovId = "mov_${UUID.randomUUID().toString().take(12)}"
-                        dao.insertMovement(
-                            StockMovementEntity(
-                                id = outMovId,
-                                partId = part.id,
-                                stockItemId = srcItem?.id,
-                                movementType = StockMovementEntity.TYPE_TRANSFER_OUT,
-                                quantityMilli = cmd.quantityMilli,
-                                sourceLocationId = srcLoc.id,
-                                destinationLocationId = dstLoc.id,
-                                currencyCode = part.currencyCode,
-                                referenceId = transferRef,
-                                referenceType = "STOCK_TRANSFER",
-                                reason = cmd.reason.trim().ifEmpty { "Lokasyon transferi" },
-                                createdBy = "USER_OPERATOR",
-                                idempotencyKey = outKey,
-                                createdAtMs = now
-                            )
+                        val outMovement = StockMovementEntity(
+                            id = outMovId,
+                            partId = part.id,
+                            stockItemId = srcItem?.id,
+                            movementType = StockMovementEntity.TYPE_TRANSFER_OUT,
+                            quantityMilli = cmd.quantityMilli,
+                            sourceLocationId = srcLoc.id,
+                            destinationLocationId = dstLoc.id,
+                            currencyCode = part.currencyCode,
+                            referenceId = transferRef,
+                            referenceType = "STOCK_TRANSFER",
+                            reason = cmd.reason.trim().ifEmpty { "Lokasyon transferi" },
+                            createdBy = "USER_OPERATOR",
+                            idempotencyKey = outKey,
+                            createdAtMs = now
                         )
+                        dao.insertMovement(outMovement)
                         dao.insertMovement(
                             StockMovementEntity(
                                 id = inMovId,
@@ -1017,6 +1045,13 @@ class InventoryRepository(
                                 idempotencyKey = inKey,
                                 createdAtMs = now
                             )
+                        )
+                        appGraphEngine?.syncStockMovementInsideTx(
+                            part = part,
+                            sourceLoc = srcLoc,
+                            destLoc = dstLoc,
+                            supplier = null,
+                            movement = outMovement
                         )
                         dao.updatePart(part.copy(updatedAtMs = now))
 

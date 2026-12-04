@@ -190,10 +190,100 @@ class AiDatabaseMigrationRegistry(
             }
         }
 
+        val AI_MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `ai_indexed_resources` (
+                        `resourceId` TEXT NOT NULL,
+                        `sourceUri` TEXT NOT NULL,
+                        `sourceDatabase` TEXT NOT NULL,
+                        `sourceTable` TEXT NOT NULL,
+                        `sourceEntityType` TEXT NOT NULL,
+                        `sourceEntityId` TEXT NOT NULL,
+                        `moduleId` TEXT NOT NULL,
+                        `resourceVersion` INTEGER NOT NULL,
+                        `contentHash` TEXT NOT NULL,
+                        `indexProfile` TEXT NOT NULL,
+                        `searchPermissions` TEXT NOT NULL,
+                        `lastSourceUpdateMs` INTEGER NOT NULL,
+                        `lastIndexedAtMs` INTEGER NOT NULL,
+                        `indexStatus` TEXT NOT NULL,
+                        PRIMARY KEY(`resourceId`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_ai_indexed_resources_sourceUri` ON `ai_indexed_resources` (`sourceUri`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_ai_indexed_resources_moduleId_indexStatus` ON `ai_indexed_resources` (`moduleId`, `indexStatus`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_ai_indexed_resources_sourceEntityType` ON `ai_indexed_resources` (`sourceEntityType`)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `ai_processed_source_events` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `sourceInstallationId` TEXT NOT NULL,
+                        `eventId` TEXT NOT NULL,
+                        `eventType` TEXT NOT NULL,
+                        `entityUri` TEXT,
+                        `entityVersion` INTEGER NOT NULL,
+                        `processedAtMs` INTEGER NOT NULL,
+                        `processingStatus` TEXT NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_ai_processed_source_events_sourceInstallationId_eventId` ON `ai_processed_source_events` (`sourceInstallationId`, `eventId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_ai_processed_source_events_processedAtMs` ON `ai_processed_source_events` (`processedAtMs`)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `ai_graph_candidates` (
+                        `candidateId` TEXT NOT NULL,
+                        `sourceNodeId` TEXT NOT NULL,
+                        `relationType` TEXT NOT NULL,
+                        `targetNodeId` TEXT NOT NULL,
+                        `evidenceSourceUri` TEXT NOT NULL,
+                        `extractionMethod` TEXT NOT NULL,
+                        `confidenceScore` REAL NOT NULL,
+                        `verificationStatus` TEXT NOT NULL,
+                        `rationaleTr` TEXT NOT NULL,
+                        `createdAtMs` INTEGER NOT NULL,
+                        `updatedAtMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`candidateId`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_ai_graph_candidates_verificationStatus_updatedAtMs` ON `ai_graph_candidates` (`verificationStatus`, `updatedAtMs`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_ai_graph_candidates_sourceNodeId` ON `ai_graph_candidates` (`sourceNodeId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_ai_graph_candidates_targetNodeId` ON `ai_graph_candidates` (`targetNodeId`)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `ai_document_chunks` (
+                        `chunkId` TEXT NOT NULL,
+                        `sourceUri` TEXT NOT NULL,
+                        `assetId` TEXT NOT NULL,
+                        `chunkIndex` INTEGER NOT NULL,
+                        `pageOrSheetRef` TEXT NOT NULL,
+                        `contentText` TEXT NOT NULL,
+                        `normalizedText` TEXT NOT NULL,
+                        `contentHash` TEXT NOT NULL,
+                        `extractorVersion` TEXT NOT NULL,
+                        `createdAtMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`chunkId`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_ai_document_chunks_sourceUri` ON `ai_document_chunks` (`sourceUri`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_ai_document_chunks_assetId` ON `ai_document_chunks` (`assetId`)")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_ai_document_chunks_assetId_chunkIndex` ON `ai_document_chunks` (`assetId`, `chunkIndex`)")
+            }
+        }
+
         fun defaultRegistry(): AiDatabaseMigrationRegistry = AiDatabaseMigrationRegistry(
             allowDestructiveFallback = false
         ).apply {
             register(AI_MIGRATION_1_2)
+            register(AI_MIGRATION_2_3)
         }
     }
 }
@@ -222,7 +312,11 @@ class AiDatabaseMigrationRegistry(
         AiModelPackageEntity::class,
         AiPromptVersionEntity::class,
         AiWorkflowTaskEntity::class,
-        AiWorkflowStepEntity::class
+        AiWorkflowStepEntity::class,
+        AiIndexedResourceEntity::class,
+        AiProcessedSourceEventEntity::class,
+        AiGraphCandidateEntity::class,
+        AiDocumentChunkEntity::class
     ],
     version = ZaikoAiKnowledgeDatabase.CURRENT_SCHEMA_VERSION,
     exportSchema = false
@@ -232,7 +326,7 @@ abstract class ZaikoAiKnowledgeDatabase : RoomDatabase() {
 
     companion object {
         const val DATABASE_NAME = "zaiko_ai.db"
-        const val CURRENT_SCHEMA_VERSION = 2
+        const val CURRENT_SCHEMA_VERSION = 3
 
         val REGISTERED_AI_TABLES = setOf(
             "ai_model_registry",
@@ -257,7 +351,11 @@ abstract class ZaikoAiKnowledgeDatabase : RoomDatabase() {
             "ai_model_package",
             "ai_prompt_version",
             "ai_workflow_task",
-            "ai_workflow_step"
+            "ai_workflow_step",
+            "ai_indexed_resources",
+            "ai_processed_source_events",
+            "ai_graph_candidates",
+            "ai_document_chunks"
         )
 
         fun build(
@@ -273,7 +371,7 @@ abstract class ZaikoAiKnowledgeDatabase : RoomDatabase() {
                     context.applicationContext,
                     ZaikoAiKnowledgeDatabase::class.java,
                     DATABASE_NAME
-                )
+                ).setJournalMode(RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
             }
             val migrations = migrationRegistry.allMigrations()
             if (migrations.isNotEmpty()) {

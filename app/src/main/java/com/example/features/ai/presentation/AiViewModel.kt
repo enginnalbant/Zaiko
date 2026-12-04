@@ -6,8 +6,10 @@ import androidx.lifecycle.viewModelScope
 import com.example.bootstrap.DependencyContainer
 import com.example.core.ai.access.ModuleAiCoverageSummary
 import com.example.core.ai.access.ScreenContext
+import com.example.core.ai.agents.AiLogicalAgentStatus
 import com.example.core.ai.database.AiActionDraftEntity
 import com.example.core.ai.database.AiAuditEventEntity
+import com.example.core.ai.database.AiGraphCandidateEntity
 import com.example.core.ai.database.AiWorkflowTaskEntity
 import com.example.core.ai.database.AuditChainVerificationResult
 import com.example.core.ai.evaluation.AiEvaluationReport
@@ -17,11 +19,16 @@ import com.example.core.ai.governance.AiPermissionLevel
 import com.example.core.ai.governance.ZaikoUserRole
 import com.example.core.ai.knowledge.KnowledgeHealthReport
 import com.example.core.ai.learning.AiLearningEngine
+import com.example.core.ai.learning.AiSelfCorrectionReport
 import com.example.core.ai.maintenance.AiBackupManifest
 import com.example.core.ai.model.ModelSlotSummary
 import com.example.core.ai.orchestrator.ZaikoAiResponse
 import com.example.core.ai.supervisor.SupervisorAnalysisReport
+import com.example.core.assets.AssetIntegrityReport
 import com.example.core.common.AppResult
+import com.example.core.database.AppAssetEntity
+import com.example.core.database.DualDatabaseHealthReport
+import com.example.core.graph.AppGraphHealthReport
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -45,6 +52,17 @@ data class AiWorkspaceUiState(
     val modelSlotSummaries: List<ModelSlotSummary> = emptyList(),
     val workflowTasks: List<AiWorkflowTaskEntity> = emptyList(),
     val lastBackupManifest: AiBackupManifest? = null,
+    val dualDbHealth: DualDatabaseHealthReport? = null,
+    val appGraphHealth: AppGraphHealthReport? = null,
+    val assetIntegrity: AssetIntegrityReport? = null,
+    val registeredAssets: List<AppAssetEntity> = emptyList(),
+    val pendingGraphCandidates: List<AiGraphCandidateEntity> = emptyList(),
+    val indexedResourceCount: Int = 0,
+    val processedSourceEventCount: Int = 0,
+    val logicalAgentStatuses: List<AiLogicalAgentStatus> = emptyList(),
+    val lastSelfCorrectionReport: AiSelfCorrectionReport? = null,
+    val registeredScreenCount: Int = 0,
+    val registeredWorkflowCount: Int = 0,
     val statusBannerTr: String? = null
 )
 
@@ -391,6 +409,125 @@ class AiViewModel(
                     _uiState.update { it.copy(statusBannerTr = res.error.technicalMessage) }
                 }
             }
+        }
+    }
+
+    // --- Dual-Database, Dual-Graph, Asset Registry & 4-Agent Control Center (Sections 1-27) ---
+
+    fun refreshDualDatabaseControlCenter() {
+        viewModelScope.launch {
+            runCatching {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    val dualDb = container.databaseConnectionManager.inspectDualHealth()
+                    val appGraph = container.applicationGraphEngine.inspectGraphHealth()
+                    val assets = container.assetStorageEngine.listAssets()
+                    val candidates = container.aiKnowledgeRepository.listAllCandidates()
+                        .filter { it.verificationStatus == AiGraphCandidateEntity.STATUS_CANDIDATE || it.verificationStatus == AiGraphCandidateEntity.STATUS_VALIDATED }
+                    val resCount = container.aiKnowledgeRepository.countIndexedResources()
+                    val evtCount = container.aiKnowledgeRepository.countProcessedSourceEvents()
+                    val screens = container.applicationScreenWorkflowRegistry.listAllScreens()
+                    val workflows = container.applicationScreenWorkflowRegistry.listAllWorkflows()
+                    val agents = container.aiAgentRolesCoordinator.listAgentStatuses()
+
+                    _uiState.update {
+                        it.copy(
+                            dualDbHealth = dualDb,
+                            appGraphHealth = appGraph,
+                            registeredAssets = assets,
+                            pendingGraphCandidates = candidates,
+                            indexedResourceCount = resCount,
+                            processedSourceEventCount = evtCount,
+                            logicalAgentStatuses = agents,
+                            registeredScreenCount = screens.size,
+                            registeredWorkflowCount = workflows.size
+                        )
+                    }
+                }
+            }
+            refreshKnowledgeHealth()
+        }
+    }
+
+    fun reconcileApplicationGraph() {
+        viewModelScope.launch {
+            val rep = container.applicationGraphEngine.reconcileFromRelationalTables()
+            _uiState.update {
+                it.copy(statusBannerTr = "Uygulama Grafı uzlaştırıldı: ${rep.nodesUpserted} düğüm, ${rep.edgesUpserted} doğrulanmış ilişki.")
+            }
+            refreshDualDatabaseControlCenter()
+        }
+    }
+
+    fun runDataCuratorSync() {
+        viewModelScope.launch {
+            val rep = container.aiAgentRolesCoordinator.runDataCuratorSync()
+            _uiState.update {
+                it.copy(
+                    statusBannerTr = "Veri Küratörü tamamlandı: ${rep.newlyProcessedEvents} yeni outbox olayı, ${rep.skippedDuplicateEvents} tekrar atlandı, ${rep.indexedAssetCount} varlık indekslendi."
+                )
+            }
+            refreshDualDatabaseControlCenter()
+        }
+    }
+
+    fun runDatabaseGuardianCheck() {
+        viewModelScope.launch {
+            val rep = container.aiAgentRolesCoordinator.runDatabaseGuardianCheck(autoRepairAiOnly = true)
+            _uiState.update {
+                it.copy(
+                    dualDbHealth = rep.dualDbHealth,
+                    appGraphHealth = rep.appGraphHealth,
+                    assetIntegrity = rep.assetIntegrity,
+                    lastSelfCorrectionReport = rep.selfCorrectionReport,
+                    statusBannerTr = "Veritabanı Koruyucusu: Çift DB=${if (rep.overallHealthy) "Sağlıklı" else "İnceleme Gerekli"} • Varlık=${rep.assetIntegrity.verifiedCount}/${rep.assetIntegrity.totalAssets}."
+                )
+            }
+            refreshDualDatabaseControlCenter()
+        }
+    }
+
+    fun runSelfCorrectionScan() {
+        viewModelScope.launch {
+            val rep = container.aiSelfCorrectionEngine.runScanAndSelfCorrect(autoRepairDerivedOnly = true)
+            _uiState.update {
+                it.copy(
+                    lastSelfCorrectionReport = rep,
+                    statusBannerTr = "Kendi Kendini Düzeltme Taraması: ${rep.detectedIssues.size} sorun, ${rep.repairedDerivedCount} AI indeksi yenilendi (iş veritabanı değişmedi)."
+                )
+            }
+            refreshDualDatabaseControlCenter()
+        }
+    }
+
+    fun verifyAllAssets() {
+        viewModelScope.launch {
+            val rep = container.assetStorageEngine.verifyAllAssets()
+            _uiState.update {
+                it.copy(
+                    assetIntegrity = rep,
+                    statusBannerTr = "Varlık SHA-256 doğrulaması: ${rep.verifiedCount}/${rep.totalAssets} sağlıklı (eksik: ${rep.missingFileIds.size})."
+                )
+            }
+            refreshDualDatabaseControlCenter()
+        }
+    }
+
+    fun promoteGraphCandidate(candidateId: String) {
+        viewModelScope.launch {
+            val msg = when (val res = container.aiAgentRolesCoordinator.promoteCandidateToAiGraph(candidateId)) {
+                is AppResult.Success -> "Aday ilişki AI Bilgi Grafına onaylanarak eklendi (${res.value.relationType})."
+                is AppResult.Failure -> res.error.technicalMessage
+            }
+            _uiState.update { it.copy(statusBannerTr = msg) }
+            refreshDualDatabaseControlCenter()
+        }
+    }
+
+    fun rejectGraphCandidate(candidateId: String) {
+        viewModelScope.launch {
+            container.aiAgentRolesCoordinator.rejectCandidate(candidateId)
+            _uiState.update { it.copy(statusBannerTr = "Aday ilişki reddedildi.") }
+            refreshDualDatabaseControlCenter()
         }
     }
 

@@ -48,19 +48,30 @@ class AiKnowledgeReconciler(
     private val aiRepository: AiKnowledgeRepository,
     private val indexer: AiKnowledgeIndexer,
     private val qualityManager: KnowledgeQualityManager,
-    private val eventDispatcher: EventDispatcher
+    private val eventDispatcher: EventDispatcher,
+    private val installationId: String = "inst-local-default"
 ) {
     /**
-     * Drains pending transactional outbox events and reconciles derived knowledge against
-     * authoritative providers.
+     * Drains pending transactional outbox events with idempotent `(installationId, eventId)` deduplication
+     * and reconciles derived knowledge against authoritative providers.
      */
     suspend fun reconcileFromOutboxAndSources(): AiReconciliationReport {
         val pendingOutbox = eventDispatcher.pendingOutboxEvents(limit = 50)
         var processedOutbox = 0
         for (evt in pendingOutbox) {
-            if (evt.eventType.startsWith("INVENTORY_")) {
+            if (evt.eventType.startsWith("INVENTORY_") ||
+                evt.eventType.startsWith("PRODUCT") ||
+                evt.eventType.startsWith("STOCK")
+            ) {
+                val isNew = aiRepository.tryRecordSourceEventIfNew(
+                    sourceInstallationId = installationId,
+                    eventId = evt.eventId,
+                    eventType = evt.eventType,
+                    entityUri = evt.entityId?.let { "zaiko://product/$it" },
+                    entityVersion = evt.payloadVersion.toLong()
+                )
                 eventDispatcher.acknowledgeOutboxEvent(evt.eventId)
-                processedOutbox++
+                if (isNew) processedOutbox++
             }
         }
 

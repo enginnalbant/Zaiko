@@ -4,6 +4,8 @@ import com.example.core.ai.access.AICapabilityRegistry
 import com.example.core.ai.access.AIModuleProvider
 import com.example.core.ai.access.AiToolRequest
 import com.example.core.ai.access.ApplicationDataGateway
+import com.example.core.ai.database.AiGraphCandidateEntity
+import com.example.core.ai.database.AiIndexedResourceEntity
 import com.example.core.ai.database.AiKnowledgeRepository
 import com.example.core.ai.database.GraphEdgeEntity
 import com.example.core.ai.database.GraphEvidenceEntity
@@ -14,8 +16,16 @@ import com.example.core.ai.database.KnowledgeIndexStateEntity
 import com.example.core.ai.database.TurkishTextNormalizer
 import com.example.core.common.AppResult
 import com.example.core.common.CoreJson
+import com.example.core.database.AppScreenRegistryEntity
+import com.example.core.database.AppWorkflowDefinitionEntity
+import com.example.core.database.UniversalRecordIdentity
+import com.example.core.database.ZaikoEntityType
 import com.example.core.events.CoreEvent
 import com.example.core.events.EventDispatcher
+import com.example.core.graph.AppGraphTraversalHit
+import com.example.core.graph.ApplicationGraphEngine
+import com.example.core.registry.ApplicationScreenWorkflowRegistry
+import java.security.MessageDigest
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -182,6 +192,30 @@ class AiKnowledgeIndexer(
             )
             docCount++
 
+            val zaikoType = ZaikoEntityType.fromGraphNodeType(record.entityType) ?: ZaikoEntityType.PRODUCT
+            val sourceUri = UniversalRecordIdentity.buildUri(zaikoType, record.entityId)
+            val contentHash = MessageDigest.getInstance("SHA-256")
+                .digest("${record.title}|${record.bodyText}|${record.sourceVersion}".toByteArray(Charsets.UTF_8))
+                .joinToString("") { "%02x".format(it) }
+            aiRepository.upsertIndexedResource(
+                AiIndexedResourceEntity(
+                    resourceId = "res:$sourceUri",
+                    sourceUri = sourceUri,
+                    sourceDatabase = "zaiko_foundation.db",
+                    sourceTable = record.entityType.lowercase(),
+                    sourceEntityType = zaikoType.graphNodeType,
+                    sourceEntityId = record.entityId,
+                    moduleId = record.moduleId,
+                    resourceVersion = record.sourceVersion,
+                    contentHash = contentHash,
+                    indexProfile = "FTS4_AND_GRAPH",
+                    searchPermissions = "R0_READ",
+                    lastSourceUpdateMs = record.sourceTimestampMs,
+                    lastIndexedAtMs = now,
+                    indexStatus = AiIndexedResourceEntity.STATUS_INDEXED
+                )
+            )
+
             val sourceNodeId = "${record.entityType}:${record.entityId}"
             aiRepository.upsertGraphNode(
                 GraphNodeEntity(
@@ -300,21 +334,29 @@ data class HybridRetrievalBundle(
     val semanticHits: List<SemanticSearchHit>,
     val authoritativeConflictDetected: Boolean,
     val conflictResolutionNoteTr: String? = null,
-    val usedLayers: List<String>
+    val usedLayers: List<String>,
+    val appGraphVerifiedHits: List<AppGraphTraversalHit> = emptyList(),
+    val aiCandidateRelations: List<AiGraphCandidateEntity> = emptyList(),
+    val matchedWorkflows: List<AppWorkflowDefinitionEntity> = emptyList(),
+    val matchedScreens: List<AppScreenRegistryEntity> = emptyList()
 )
 
 /**
- * 4-Layer Hybrid Retrieval Engine:
+ * 4-Layer + Dual-Graph Hybrid Retrieval Engine:
  *   Layer 1: Authoritative SQL via ApplicationDataGateway (always wins on conflict!)
+ *   Layer 1B: Verified Application Graph bounded recursive CTE traversal (`zaiko_foundation.db`)
+ *   Layer 1C: Searchable Application Screen & Workflow Registry (`zaiko_foundation.db`)
  *   Layer 2: SQLite FTS4 search in `zaiko_ai.db`
- *   Layer 3: Temporal Operational Knowledge Graph multi-hop traversal
+ *   Layer 3: Temporal Operational Knowledge Graph + isolated unverified AI candidates
  *   Layer 4: Optional Semantic Retriever (disabled by default)
  */
 class HybridRetrievalEngine(
     private val aiRepository: AiKnowledgeRepository,
     private val dataGateway: ApplicationDataGateway,
     private val indexer: AiKnowledgeIndexer,
-    private val semanticRetriever: OptionalSemanticRetriever = NoOpSemanticRetriever()
+    private val semanticRetriever: OptionalSemanticRetriever = NoOpSemanticRetriever(),
+    private val applicationGraphEngine: ApplicationGraphEngine? = null,
+    private val screenWorkflowRegistry: ApplicationScreenWorkflowRegistry? = null
 ) {
     suspend fun retrieve(
         query: String,
@@ -340,13 +382,42 @@ class HybridRetrievalEngine(
             else -> null
         }
 
-        // Layer 3: Temporal Knowledge Graph traversal
+        // Layer 1B: Verified Business Application Graph Recursive CTE Traversal
+        val appGraphHits = if (seedNodeId != null && applicationGraphEngine != null) {
+            applicationGraphEngine.traverseMultiHopRecursive(
+                startNodeId = seedNodeId,
+                maxDepth = maxGraphHops.coerceIn(1, 4)
+            )
+        } else {
+            emptyList()
+        }
+        if (appGraphHits.isNotEmpty()) usedLayers.add("LAYER1B_APP_GRAPH_CTE")
+
+        // Layer 3: Temporal AI Knowledge Graph traversal + unverified candidate isolation
         val graphNeighbors = if (seedNodeId != null) {
             aiRepository.traverseRelatedEntities(seedNodeId, maxHops = maxGraphHops)
         } else {
             emptyList()
         }
         if (graphNeighbors.isNotEmpty()) usedLayers.add("LAYER3_KNOWLEDGE_GRAPH")
+
+        val aiCandidateRelations = if (seedNodeId != null) {
+            aiRepository.listCandidatesForNode(seedNodeId)
+        } else {
+            emptyList()
+        }
+
+        // Layer 1C: Searchable Screen & Workflow Definitions
+        val registryMatches = if (query.isNotBlank() && screenWorkflowRegistry != null) {
+            screenWorkflowRegistry.searchScreensAndWorkflows(query, limit = 3)
+        } else {
+            null
+        }
+        val matchedScreens = registryMatches?.screens.orEmpty()
+        val matchedWorkflows = registryMatches?.workflows.orEmpty()
+        if (matchedScreens.isNotEmpty() || matchedWorkflows.isNotEmpty()) {
+            usedLayers.add("LAYER1C_SCREEN_WORKFLOW_REGISTRY")
+        }
 
         // Layer 4: Optional Semantic Search (No-op unless enabled)
         val semanticHits = if (semanticRetriever.isEnabled && query.isNotBlank()) {
@@ -396,7 +467,11 @@ class HybridRetrievalEngine(
             semanticHits = semanticHits,
             authoritativeConflictDetected = conflictDetected,
             conflictResolutionNoteTr = conflictNote,
-            usedLayers = usedLayers
+            usedLayers = usedLayers,
+            appGraphVerifiedHits = appGraphHits,
+            aiCandidateRelations = aiCandidateRelations,
+            matchedWorkflows = matchedWorkflows,
+            matchedScreens = matchedScreens
         )
     }
 }

@@ -169,7 +169,14 @@ interface FoundationDao {
         StockBalanceEntity::class,
         StockMovementEntity::class,
         SupplierPartEntity::class,
-        PartAttributeEntity::class
+        PartAttributeEntity::class,
+        AppGraphNodeEntity::class,
+        AppGraphEdgeEntity::class,
+        AppGraphEdgeSourceEntity::class,
+        AppAssetEntity::class,
+        AppAssetVersionEntity::class,
+        AppScreenRegistryEntity::class,
+        AppWorkflowDefinitionEntity::class
     ],
     version = ZaikoFoundationDatabase.CURRENT_SCHEMA_VERSION,
     exportSchema = false
@@ -177,10 +184,11 @@ interface FoundationDao {
 abstract class ZaikoFoundationDatabase : RoomDatabase() {
     abstract fun foundationDao(): FoundationDao
     abstract fun inventoryDao(): InventoryDao
+    abstract fun appGraphAndAssetDao(): AppGraphAndAssetDao
 
     companion object {
         const val DATABASE_NAME = "zaiko_foundation.db"
-        const val CURRENT_SCHEMA_VERSION = 3
+        const val CURRENT_SCHEMA_VERSION = 4
 
         val ALLOWED_PHASE1_TABLES = setOf(
             "schema_metadata",
@@ -204,6 +212,18 @@ abstract class ZaikoFoundationDatabase : RoomDatabase() {
             "part_attribute"
         )
 
-        val ALLOWED_ALL_REGISTERED_TABLES = ALLOWED_CORE_TABLES + ALLOWED_INVENTORY_TABLES
+        val ALLOWED_INFRASTRUCTURE_V4_TABLES = setOf(
+            "app_graph_nodes",
+            "app_graph_edges",
+            "app_graph_edge_sources",
+            "app_asset",
+            "app_asset_version",
+            "app_screen_registry",
+            "app_workflow_definition"
+        )
+
+        val ALLOWED_ALL_REGISTERED_TABLES = ALLOWED_CORE_TABLES +
+            ALLOWED_INVENTORY_TABLES +
+            ALLOWED_INFRASTRUCTURE_V4_TABLES
     }
 }

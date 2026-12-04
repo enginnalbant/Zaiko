@@ -354,7 +354,7 @@ class AiKnowledgeRepository(
         )
     }
 
-    // --- Safe Derived-Only Rebuild Reset (Section 44.3: preserves audit, learning, feedback, preferences) ---
+    // --- Safe Derived-Only Rebuild Reset (Section 44.3: preserves audit, learning, feedback, preferences, candidates) ---
 
     suspend fun clearDerivedKnowledgeOnly() {
         database.withTransaction {
@@ -362,8 +362,73 @@ class AiKnowledgeRepository(
             dao.clearAllGraphEvidence()
             dao.clearAllGraphEdges()
             dao.clearAllGraphNodes()
+            dao.clearAllDocumentChunks()
+            dao.clearAllIndexedResources()
         }
     }
+
+    // --- Central AI Resource Registry (Schema v3) ---
+
+    suspend fun upsertIndexedResource(resource: AiIndexedResourceEntity) = dao.upsertIndexedResource(resource)
+    suspend fun getIndexedResourceByUri(sourceUri: String): AiIndexedResourceEntity? =
+        dao.getIndexedResourceByUri(sourceUri)
+    suspend fun listIndexedResources(): List<AiIndexedResourceEntity> = dao.listIndexedResources()
+    suspend fun countIndexedResources(): Int = dao.countIndexedResources()
+
+    // --- Idempotent Source Event Consumption (Schema v3) ---
+
+    suspend fun tryRecordSourceEventIfNew(
+        sourceInstallationId: String,
+        eventId: String,
+        eventType: String,
+        entityUri: String? = null,
+        entityVersion: Long = 1L,
+        processingStatus: String = "PROCESSED",
+        nowMs: Long = System.currentTimeMillis()
+    ): Boolean {
+        val insertedRowId = dao.insertProcessedSourceEventIfNew(
+            AiProcessedSourceEventEntity(
+                sourceInstallationId = sourceInstallationId,
+                eventId = eventId,
+                eventType = eventType,
+                entityUri = entityUri,
+                entityVersion = entityVersion,
+                processedAtMs = nowMs,
+                processingStatus = processingStatus
+            )
+        )
+        return insertedRowId != -1L
+    }
+
+    suspend fun listProcessedSourceEvents(limit: Int = 50): List<AiProcessedSourceEventEntity> =
+        dao.listProcessedSourceEvents(limit)
+
+    suspend fun countProcessedSourceEvents(): Int = dao.countProcessedSourceEvents()
+
+    // --- Candidate Knowledge Graph Lifecycle (Schema v3) ---
+
+    suspend fun upsertGraphCandidate(candidate: AiGraphCandidateEntity) = dao.upsertGraphCandidate(candidate)
+    suspend fun getGraphCandidate(candidateId: String): AiGraphCandidateEntity? = dao.getGraphCandidate(candidateId)
+    suspend fun listCandidatesByStatus(status: String): List<AiGraphCandidateEntity> = dao.listCandidatesByStatus(status)
+    suspend fun listAllCandidates(): List<AiGraphCandidateEntity> = dao.listAllCandidates()
+    suspend fun listCandidatesForNode(nodeId: String): List<AiGraphCandidateEntity> = dao.listCandidatesForNode(nodeId)
+    suspend fun updateCandidateStatus(
+        candidateId: String,
+        status: String,
+        rationaleTr: String,
+        updatedAtMs: Long = System.currentTimeMillis()
+    ) = dao.updateCandidateStatus(candidateId, status, rationaleTr, updatedAtMs)
+
+    // --- Document & Asset Chunks (Schema v3) ---
+
+    suspend fun upsertDocumentChunks(chunks: List<AiDocumentChunkEntity>) {
+        if (chunks.isNotEmpty()) dao.upsertDocumentChunks(chunks)
+    }
+
+    suspend fun listDocumentChunksForAsset(assetId: String): List<AiDocumentChunkEntity> =
+        dao.listDocumentChunksForAsset(assetId)
+
+    suspend fun countDocumentChunks(): Int = dao.countDocumentChunks()
 
     // --- Versioned Model Packages (Section 38) ---
 

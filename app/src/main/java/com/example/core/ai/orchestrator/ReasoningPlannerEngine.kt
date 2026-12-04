@@ -7,7 +7,8 @@ enum class PlanStepKind {
     READ_TOOL,
     HYBRID_GRAPH_RETRIEVAL,
     PREPARE_ACTION_DRAFT,
-    SYSTEM_HEALTH_CHECK
+    SYSTEM_HEALTH_CHECK,
+    WORKFLOW_HELP_LOOKUP
 }
 
 data class AiPlanStep(
@@ -47,6 +48,22 @@ class ReasoningPlannerEngine {
         var stepCounter = 1
 
         fun nextId(): String = "step_${stepCounter++}"
+
+        // 0. Verified Application Screen & Operational Workflow Help
+        if (parsed.wantsWorkflowHelp) {
+            steps.add(
+                AiPlanStep(
+                    stepId = nextId(),
+                    order = steps.size + 1,
+                    kind = PlanStepKind.WORKFLOW_HELP_LOOKUP,
+                    moduleId = "infrastructure",
+                    toolOrActionName = "app.search_screen_workflows",
+                    riskLevel = AiRiskLevel.R0_READ,
+                    parameters = mapOf("query" to parsed.rawText),
+                    descriptionTr = "Doğrulanmış ekran ve iş akışı kılavuzu kaydını ara"
+                )
+            )
+        }
 
         // 1. System / AI Infrastructure Health
         if (parsed.wantsSystemHealth) {

@@ -38,6 +38,10 @@ import com.example.core.ai.workflow.WorkflowStepState
 import com.example.core.ai.workflow.WorkflowTaskState
 import com.example.core.common.AppResult
 import com.example.core.common.CoreJson
+import com.example.core.database.AppScreenRegistryEntity
+import com.example.core.database.AppWorkflowDefinitionEntity
+import com.example.core.graph.AppGraphTraversalHit
+import com.example.core.registry.ApplicationScreenWorkflowRegistry
 import com.example.features.inventory.api.ProductStockSummary
 import com.example.features.inventory.api.StockMovementRecord
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -220,6 +224,12 @@ sealed interface AiResponseCard {
     data class SystemHealthCard(
         val health: KnowledgeHealthReport
     ) : AiResponseCard
+
+    data class WorkflowGuideCard(
+        val titleTr: String,
+        val workflows: List<AppWorkflowDefinitionEntity>,
+        val screens: List<AppScreenRegistryEntity>
+    ) : AiResponseCard
 }
 
 data class ZaikoAiResponse(
@@ -273,6 +283,7 @@ class ZaikoAiOrchestrator(
     private val contextAssemblyEngine: DynamicContextAssemblyEngine? = null,
     private val workflowOrchestrator: DurableWorkflowOrchestrator? = null,
     private val unifiedGateway: UnifiedAiGateway? = null,
+    private val screenWorkflowRegistry: ApplicationScreenWorkflowRegistry? = null,
     private val timeProviderMs: () -> Long = { System.currentTimeMillis() }
 ) {
     private val _workingContext = MutableStateFlow(
@@ -419,7 +430,7 @@ class ZaikoAiOrchestrator(
             governanceState = govState
         )?.first
         workflowTask?.let {
-            workflowOrchestrator?.transitionTaskState(it.taskId, WorkflowTaskState.EXECUTING)
+            workflowOrchestrator.transitionTaskState(it.taskId, WorkflowTaskState.EXECUTING)
         }
 
         // 5. Execute Plan Steps Manually in Order with Step Checkpoints
@@ -438,9 +449,46 @@ class ZaikoAiOrchestrator(
 
         for (step in plan.steps) {
             workflowTask?.let {
-                workflowOrchestrator?.recordStepCheckpoint(it.taskId, step.stepId, WorkflowStepState.RUNNING)
+                workflowOrchestrator.recordStepCheckpoint(it.taskId, step.stepId, WorkflowStepState.RUNNING)
             }
             when (step.kind) {
+                PlanStepKind.WORKFLOW_HELP_LOOKUP -> {
+                    val query = step.parameters["query"].orEmpty().ifBlank { userMessage }
+                    val res = screenWorkflowRegistry?.searchScreensAndWorkflows(query, limit = 3)
+                    val workflows = res?.workflows.orEmpty()
+                    val screens = res?.screens.orEmpty()
+                    if (workflows.isNotEmpty() || screens.isNotEmpty()) {
+                        cards.add(
+                            AiResponseCard.WorkflowGuideCard(
+                                titleTr = "Doğrulanmış Uygulama ve İş Akışı Rehberi",
+                                workflows = workflows,
+                                screens = screens
+                            )
+                        )
+                        val leadWorkflow = workflows.firstOrNull()
+                        if (leadWorkflow != null) {
+                            stepSummaries.add("${leadWorkflow.titleTr}: ${leadWorkflow.stepSequenceTr}")
+                        } else if (screens.isNotEmpty()) {
+                            stepSummaries.add("${screens.first().screenNameTr} (${screens.first().route}): ${screens.first().helpContentTr}")
+                        }
+                        evidenceSources.add("zaiko_foundation.db:app_workflow_definition")
+                        evidenceSources.add("zaiko_foundation.db:app_screen_registry")
+                        structuredEvidence.add(
+                            EvidenceReference(
+                                sourceType = "app_workflow_definition",
+                                entityId = workflows.firstOrNull()?.workflowId ?: screens.firstOrNull()?.screenId ?: "registry",
+                                calculationReference = plan.planId,
+                                dataFreshness = "current"
+                            )
+                        )
+                    } else {
+                        stepSummaries.add("Uygulama ekran ve iş akışı kayıtlarında eşleşen rehber bulunamadı.")
+                    }
+                    workflowTask?.let {
+                        workflowOrchestrator.recordStepCheckpoint(it.taskId, step.stepId, WorkflowStepState.COMPLETED, mapOf("workflows" to workflows.size))
+                    }
+                }
+
                 PlanStepKind.SYSTEM_HEALTH_CHECK -> {
                     val health = qualityManager.evaluateHealth()
                     cards.add(AiResponseCard.SystemHealthCard(health))
@@ -454,7 +502,7 @@ class ZaikoAiOrchestrator(
                     evidenceSources.add("zaiko_ai.db:ai_audit_event")
                     structuredEvidence.add(EvidenceReference("ai_knowledge_health", "zaiko_ai.db", "HEALTH_EVAL", "current"))
                     workflowTask?.let {
-                        workflowOrchestrator?.recordStepCheckpoint(it.taskId, step.stepId, WorkflowStepState.COMPLETED, mapOf("status" to health.overallStatusCode))
+                        workflowOrchestrator.recordStepCheckpoint(it.taskId, step.stepId, WorkflowStepState.COMPLETED, mapOf("status" to health.overallStatusCode))
                     }
                 }
 
@@ -555,7 +603,7 @@ class ZaikoAiOrchestrator(
                                 )
                             }
                             workflowTask?.let {
-                                workflowOrchestrator?.recordStepCheckpoint(it.taskId, step.stepId, WorkflowStepState.COMPLETED, mapOf("sources" to toolOut.evidenceSources.size))
+                                workflowOrchestrator.recordStepCheckpoint(it.taskId, step.stepId, WorkflowStepState.COMPLETED, mapOf("sources" to toolOut.evidenceSources.size))
                             }
                         }
 
@@ -566,7 +614,7 @@ class ZaikoAiOrchestrator(
                                 blockCode = res.error.code
                             }
                             workflowTask?.let {
-                                workflowOrchestrator?.recordStepCheckpoint(it.taskId, step.stepId, WorkflowStepState.FAILED, errorCode = res.error.code)
+                                workflowOrchestrator.recordStepCheckpoint(it.taskId, step.stepId, WorkflowStepState.FAILED, errorCode = res.error.code)
                             }
                         }
                     }
@@ -586,24 +634,34 @@ class ZaikoAiOrchestrator(
                     if (retrieval.authoritativeConflictDetected) {
                         conflictNote = retrieval.conflictResolutionNoteTr
                     }
-                    if (retrieval.graphNeighbors.isNotEmpty()) {
+                    val appItems = retrieval.appGraphVerifiedHits.map(::toAppGraphCardItem)
+                    val aiItems = retrieval.graphNeighbors.map { toGraphCardItem(it, prefix = "AI Bilgi Grafı • ") }
+                    val combinedItems = (appItems + aiItems).distinctBy {
+                        "${it.relationLabelTr}|${it.targetLabel}|${it.provenanceLabelTr}"
+                    }
+                    if (combinedItems.isNotEmpty()) {
                         val centerLabel = focusPartId?.let { aiRepository.getGraphNode("PRODUCT:$it")?.label }
                             ?: retrieval.ftsHits.firstOrNull()?.title
                             ?: "Seçili Kayıt"
                         cards.add(
                             AiResponseCard.GraphRelationsCard(
-                                titleTr = "Operasyonel Bilgi Grafı İlişkileri (${retrieval.graphNeighbors.size})",
+                                titleTr = "Çift Graf İlişkileri (${combinedItems.size})",
                                 centerLabel = centerLabel,
-                                relations = retrieval.graphNeighbors.map(::toGraphCardItem)
+                                relations = combinedItems
                             )
                         )
-                        stepSummaries.add("$centerLabel için bilgi grafında ${retrieval.graphNeighbors.size} doğrulanmış ilişki bulundu.")
-                        structuredEvidence.add(EvidenceReference("knowledge_graph", focusPartId ?: centerLabel, "GRAPH_BFS_2HOP", "current"))
+                        stepSummaries.add("$centerLabel için Uygulama Grafı (${appItems.size}) ve AI Bilgi Grafı (${aiItems.size}) üzerinde toplam ${combinedItems.size} ilişki bulundu.")
+                        structuredEvidence.add(EvidenceReference("dual_knowledge_graph", focusPartId ?: centerLabel, "APP_CTE+AI_BFS_2HOP", "current"))
                     } else {
                         stepSummaries.add("Bilgi grafında bu kayıt için henüz bağlı ilişki bulunamadı; bilgi indeksini yenileyebilirsiniz.")
                     }
                     workflowTask?.let {
-                        workflowOrchestrator?.recordStepCheckpoint(it.taskId, step.stepId, WorkflowStepState.COMPLETED, mapOf("neighbors" to retrieval.graphNeighbors.size))
+                        workflowOrchestrator.recordStepCheckpoint(
+                            it.taskId,
+                            step.stepId,
+                            WorkflowStepState.COMPLETED,
+                            mapOf("appHits" to appItems.size, "aiNeighbors" to aiItems.size)
+                        )
                     }
                 }
 
@@ -640,7 +698,7 @@ class ZaikoAiOrchestrator(
                                 )
                             )
                             workflowTask?.let {
-                                workflowOrchestrator?.recordStepCheckpoint(it.taskId, step.stepId, WorkflowStepState.WAITING_APPROVAL, mapOf("draftId" to draft.draftId))
+                                workflowOrchestrator.recordStepCheckpoint(it.taskId, step.stepId, WorkflowStepState.WAITING_APPROVAL, mapOf("draftId" to draft.draftId))
                             }
                         }
 
@@ -649,7 +707,7 @@ class ZaikoAiOrchestrator(
                             blockedByGov = true
                             blockCode = draftRes.error.code
                             workflowTask?.let {
-                                workflowOrchestrator?.recordStepCheckpoint(it.taskId, step.stepId, WorkflowStepState.FAILED, errorCode = draftRes.error.code)
+                                workflowOrchestrator.recordStepCheckpoint(it.taskId, step.stepId, WorkflowStepState.FAILED, errorCode = draftRes.error.code)
                             }
                         }
                     }
@@ -674,7 +732,7 @@ class ZaikoAiOrchestrator(
                 blockedByGov && stepSummaries.isEmpty() -> WorkflowTaskState.FAILED
                 else -> WorkflowTaskState.COMPLETED
             }
-            workflowOrchestrator?.transitionTaskState(
+            workflowOrchestrator.transitionTaskState(
                 taskId = task.taskId,
                 nextState = finalState,
                 resultReference = mapOf("draftId" to (preparedDraft?.draftId ?: ""), "cardCount" to cards.size)
@@ -878,7 +936,39 @@ class ZaikoAiOrchestrator(
         else -> "Ürün Listesi ($count)"
     }
 
-    private fun toGraphCardItem(neighbor: GraphTraversalNeighbor): GraphRelationCardItem {
+    private fun toAppGraphCardItem(hit: AppGraphTraversalHit): GraphRelationCardItem {
+        val typeTr = when (hit.entityType) {
+            "CATEGORY" -> "Kategori"
+            "LOCATION" -> "Lokasyon"
+            "SUPPLIER" -> "Tedarikçi"
+            "PRODUCT" -> "Ürün"
+            "ASSET" -> "Varlık/Belge"
+            "MOVEMENT" -> "Stok Hareketi"
+            else -> hit.entityType
+        }
+        val relTr = when (hit.relationType) {
+            "BELONGS_TO_CATEGORY" -> "Kategorisi"
+            "STORED_AT_LOCATION" -> "Depolandığı Yer"
+            "SUPPLIED_BY" -> "Tedarikçisi"
+            "HAS_ASSET" -> "Bağlı Varlık"
+            "MOVED_FROM" -> "Çıkış Lokasyonu"
+            "MOVED_TO" -> "Hedef Lokasyon"
+            else -> hit.relationType
+        }
+        return GraphRelationCardItem(
+            targetLabel = hit.displayLabel,
+            targetTypeTr = typeTr,
+            relationLabelTr = relTr,
+            provenanceLabelTr = "Uygulama Grafı • Doğrulanmış",
+            hopDistance = hit.hopDepth,
+            evidenceSummary = "Kaynak tablo: ${hit.sourceTable ?: "app_graph_edges"} • URI: ${hit.entityGlobalId}"
+        )
+    }
+
+    private fun toGraphCardItem(
+        neighbor: GraphTraversalNeighbor,
+        prefix: String = ""
+    ): GraphRelationCardItem {
         val typeTr = when (neighbor.node.nodeType) {
             GraphNodeEntity.TYPE_CATEGORY -> "Kategori"
             GraphNodeEntity.TYPE_LOCATION -> "Lokasyon"
@@ -906,7 +996,7 @@ class ZaikoAiOrchestrator(
             targetLabel = neighbor.node.label,
             targetTypeTr = typeTr,
             relationLabelTr = relTr,
-            provenanceLabelTr = provTr,
+            provenanceLabelTr = "$prefix$provTr",
             hopDistance = neighbor.hopDistance,
             evidenceSummary = neighbor.evidence.firstOrNull()?.factSummary ?: "Kaynak: ${neighbor.edge.provenance}"
         )

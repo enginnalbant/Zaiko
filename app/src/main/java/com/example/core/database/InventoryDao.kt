@@ -77,12 +77,18 @@ interface InventoryDao {
     @Query("SELECT * FROM supplier WHERE isActive = 1 ORDER BY companyName ASC")
     suspend fun getActiveSuppliers(): List<SupplierEntity>
 
+    @Query("SELECT * FROM supplier WHERE id = :supplierId LIMIT 1")
+    suspend fun getSupplierById(supplierId: String): SupplierEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertSupplier(supplier: SupplierEntity)
 
     // --- Parts (Product Catalog) ---
     @Query("SELECT * FROM part ORDER BY updatedAtMs DESC")
     fun observeAllParts(): Flow<List<PartEntity>>
+
+    @Query("SELECT * FROM part ORDER BY updatedAtMs DESC")
+    suspend fun getAllParts(): List<PartEntity>
 
     @Query("SELECT * FROM part WHERE id = :partId LIMIT 1")
     fun observePartById(partId: String): Flow<PartEntity?>
@@ -150,6 +156,9 @@ interface InventoryDao {
     // --- Supplier Parts ---
     @Query("SELECT * FROM supplier_part")
     fun observeAllSupplierParts(): Flow<List<SupplierPartEntity>>
+
+    @Query("SELECT * FROM supplier_part")
+    suspend fun getAllSupplierParts(): List<SupplierPartEntity>
 
     @Query("SELECT * FROM supplier_part WHERE partId = :partId ORDER BY isPreferred DESC, updatedAtMs DESC")
     fun observeSupplierPartsForPart(partId: String): Flow<List<SupplierPartEntity>>

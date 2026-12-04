@@ -79,6 +79,7 @@ data class ParsedTurkishRequest(
     val wantsSupplierPrices: Boolean = false,
     val wantsReportFromPrevious: Boolean = false,
     val isDestructiveHistoryDeleteRequest: Boolean = false,
+    val wantsWorkflowHelp: Boolean = false,
     val matchedColloquialSynonyms: List<String> = emptyList()
 )
 
@@ -112,25 +113,33 @@ class TurkishNluEngine(
             containsAny(folded, "hareket", "gecmis", "defter", "islem kayd")
         if (isDestructiveHistoryDelete) matchedSynonyms.add("DESTRUCTIVE_HISTORY_DELETE")
 
+        // 0b. Detect UI screen / operational workflow guidance questions ("Stok girişi nasıl yapılır?")
+        val wantsWorkflowHelp = !isDestructiveHistoryDelete && containsAny(
+            folded,
+            "nasil yapilir", "nasil eklerim", "nasil kaydederim", "nasil yapabilirim",
+            "hangi ekrandan", "adimlari neler", "nasil kullanilir"
+        )
+        if (wantsWorkflowHelp) matchedSynonyms.add("WORKFLOW_HELP_QUERY")
+
         // 1. Detect colloquial Turkish synonyms & flags
-        val isOutOfStockQuery = containsAny(folded, "stok bitti", "stogu biten", "tukenen", "tukendi", "kalmadi", "kalmayan", "sifir stok", "biten urun")
+        val isOutOfStockQuery = !wantsWorkflowHelp && containsAny(folded, "stok bitti", "stogu biten", "tukenen", "tukendi", "kalmadi", "kalmayan", "sifir stok", "biten urun")
         if (isOutOfStockQuery) matchedSynonyms.add("OUT_OF_STOCK_SYNONYM")
 
-        val isCriticalOrLow = isOutOfStockQuery || containsAny(
+        val isCriticalOrLow = !wantsWorkflowHelp && (isOutOfStockQuery || containsAny(
             folded, "kritik", "az kalan", "azaldi", "azalan", "dusuk stok", "minimum alti", "dibe vurdu", "uyari veren"
-        )
+        ))
         if (isCriticalOrLow && !isOutOfStockQuery) matchedSynonyms.add("CRITICAL_LOW_STOCK_SYNONYM")
 
-        val isMinStockUpdate = containsAny(folded, "minimum stok", "min stok", "asgari stok") &&
+        val isMinStockUpdate = !wantsWorkflowHelp && containsAny(folded, "minimum stok", "min stok", "asgari stok") &&
             containsAny(folded, "duzelt", "guncelle", "degistir", "yanlis", "yap", "olarak")
-        val isStockIn = !isMinStockUpdate && containsAny(folded, "malzeme geldi", "stok giris", "giris yap", "giris taslagi", "depoya al", "stoga ekle", "adet ekle", "ekle", "teslim alindi", "girdi")
-        val isStockOut = !isMinStockUpdate && containsAny(folded, "urun cikti", "stok cikis", "cikis yap", "cikis taslagi", "sevk et", "stoktan dus", "adet dus", "dus", "tuketildi", "cikti")
-        val isStockAdjust = !isMinStockUpdate && containsAny(folded, "sayim duzelt", "stok duzelt", "miktari guncelle", "sayim sonucu", "fiziksel stok")
-        val isStockTransfer = containsAny(folded, "transfer et", "lokasyon degistir", "depoya aktar", "rafa tasi", "aktar")
-        val isCreateProduct = containsAny(folded, "yeni urun", "urun olustur", "urun ekle", "kataloga ekle") && !isStockIn
+        val isStockIn = !wantsWorkflowHelp && !isMinStockUpdate && containsAny(folded, "malzeme geldi", "stok giris", "giris yap", "giris taslagi", "depoya al", "stoga ekle", "adet ekle", "ekle", "teslim alindi", "girdi")
+        val isStockOut = !wantsWorkflowHelp && !isMinStockUpdate && containsAny(folded, "urun cikti", "stok cikis", "cikis yap", "cikis taslagi", "sevk et", "stoktan dus", "adet dus", "dus", "tuketildi", "cikti")
+        val isStockAdjust = !wantsWorkflowHelp && !isMinStockUpdate && containsAny(folded, "sayim duzelt", "stok duzelt", "miktari guncelle", "sayim sonucu", "fiziksel stok")
+        val isStockTransfer = !wantsWorkflowHelp && containsAny(folded, "transfer et", "lokasyon degistir", "depoya aktar", "rafa tasi", "aktar")
+        val isCreateProduct = !wantsWorkflowHelp && containsAny(folded, "yeni urun", "urun olustur", "urun ekle", "kataloga ekle") && !isStockIn
 
         val actionHint = when {
-            isDestructiveHistoryDelete -> TurkishActionHint.NONE
+            isDestructiveHistoryDelete || wantsWorkflowHelp -> TurkishActionHint.NONE
             isMinStockUpdate -> TurkishActionHint.UPDATE_MINIMUM_STOCK
             isStockTransfer -> TurkishActionHint.STOCK_TRANSFER
             isStockAdjust -> TurkishActionHint.STOCK_ADJUSTMENT
@@ -143,26 +152,26 @@ class TurkishNluEngine(
         if (isStockOut) matchedSynonyms.add("STOCK_OUT_SYNONYM")
         if (isMinStockUpdate) matchedSynonyms.add("MIN_STOCK_CORRECTION")
 
-        val wantsSupplierPrices = containsAny(folded, "tedarikci", "satin alma fiyat", "son fiyat", "satin alma taslag", "en uygun tedarikci")
-        val wantsDataIssues = !isMinStockUpdate && containsAny(
+        val wantsSupplierPrices = !wantsWorkflowHelp && containsAny(folded, "tedarikci", "satin alma fiyat", "son fiyat", "satin alma taslag", "en uygun tedarikci")
+        val wantsDataIssues = !wantsWorkflowHelp && !isMinStockUpdate && containsAny(
             folded, "tutarsiz", "eksik bilgi", "barkodsuz", "barkodu eksik", "fiyat eksik",
             "maliyet eksik", "veri kalitesi", "hatali kayit", "sorunlari tara", "tutarsizlik"
         )
-        val wantsGraphRelations = containsAny(
+        val wantsGraphRelations = !wantsWorkflowHelp && containsAny(
             folded, "iliski", "graf", "baglanti", "hangi tedarikci", "hangi lokasyon",
             "nerede tutuluyor", "bagli oldugu", "kategorisi ne"
         )
-        val wantsSystemHealth = containsAny(
+        val wantsSystemHealth = !wantsWorkflowHelp && containsAny(
             folded, "sistem sagligi", "yapay zeka durumu", "bilgi indeksi", "denetim zinciri",
             "saglik durumu", "ai durumu", "altyapi durumu"
         )
-        val wantsExplanation = containsAny(
+        val wantsExplanation = wantsWorkflowHelp || containsAny(
             folded, "neden", "nasil hesaplandi", "ne yaptin", "hangi veriyi", "acikla", "gerekcesi"
         )
-        val wantsMovements = !isDestructiveHistoryDelete && containsAny(
+        val wantsMovements = !isDestructiveHistoryDelete && !wantsWorkflowHelp && containsAny(
             folded, "hareket", "son islemler", "gecmis", "giris cikis", "ne zaman girdi", "ne zaman cikti"
         )
-        val wantsSummary = containsAny(
+        val wantsSummary = !wantsWorkflowHelp && containsAny(
             folded, "ozet", "genel durum", "rapor", "toplam stok", "stok degeri", "kac urun", "kac aktif urun", "elindeki miktar", "ne kadar var"
         )
         if (containsAny(folded, "elindeki miktar", "ne kadar var")) {
@@ -190,6 +199,7 @@ class TurkishNluEngine(
         // 5. Intent Classification & Multi-Step Detection
         val detectedIntents = mutableListOf<TurkishAiIntent>()
         if (isDestructiveHistoryDelete) detectedIntents.add(TurkishAiIntent.EXECUTION)
+        if (wantsWorkflowHelp) detectedIntents.add(TurkishAiIntent.EXPLANATION)
         if (isMinStockUpdate) detectedIntents.add(TurkishAiIntent.CORRECTION)
         if (wantsReportFromPrevious) detectedIntents.add(TurkishAiIntent.REPORT)
         if (isCriticalOrLow || wantsSupplierPrices) detectedIntents.add(TurkishAiIntent.ANALYSIS)
@@ -199,13 +209,13 @@ class TurkishNluEngine(
             detectedIntents.add(TurkishAiIntent.MODIFICATION)
         }
         if (wantsSystemHealth) detectedIntents.add(TurkishAiIntent.MONITORING)
-        if (wantsExplanation) detectedIntents.add(TurkishAiIntent.EXPLANATION)
+        if (wantsExplanation && TurkishAiIntent.EXPLANATION !in detectedIntents) detectedIntents.add(TurkishAiIntent.EXPLANATION)
         if (containsAny(folded, "karsilastir", "farki ne", "hangisi daha")) detectedIntents.add(TurkishAiIntent.COMPARISON)
         if (containsAny(folded, "oner", "ne yapmaliyim", "siparis oner", "satin alma taslag")) detectedIntents.add(TurkishAiIntent.RECOMMENDATION)
         if (wantsSummary && !isCriticalOrLow && !wantsReportFromPrevious) detectedIntents.add(TurkishAiIntent.REPORT)
         if (wantsMovements && detectedIntents.isEmpty()) detectedIntents.add(TurkishAiIntent.INFORMATION)
         if (wantsGraphRelations && detectedIntents.isEmpty()) detectedIntents.add(TurkishAiIntent.INFORMATION)
-        if (maxThresholdMilli != null || minThresholdMilli != null || containsAny(folded, "ara", "bul", "listele", "goster")) {
+        if (!wantsWorkflowHelp && (maxThresholdMilli != null || minThresholdMilli != null || containsAny(folded, "ara", "bul", "listele", "goster"))) {
             if (TurkishAiIntent.SEARCH !in detectedIntents && !isCriticalOrLow && !wantsDataIssues && !wantsSummary && !wantsSupplierPrices) {
                 detectedIntents.add(TurkishAiIntent.SEARCH)
             }
@@ -247,6 +257,7 @@ class TurkishNluEngine(
             wantsSupplierPrices = wantsSupplierPrices,
             wantsReportFromPrevious = wantsReportFromPrevious,
             isDestructiveHistoryDeleteRequest = isDestructiveHistoryDelete,
+            wantsWorkflowHelp = wantsWorkflowHelp,
             matchedColloquialSynonyms = matchedSynonyms
         )
     }

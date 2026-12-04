@@ -315,7 +315,160 @@ class MigrationRegistry(
             }
         }
 
-        fun defaultMigrations(): List<Migration> = listOf(MIGRATION_1_2, MIGRATION_2_3)
+        /**
+         * Non-destructive Schema v3 -> v4 migration adding the verified Application Graph,
+         * Asset Storage Registry, and Searchable Screen/Workflow Registries.
+         */
+        val MIGRATION_3_4: Migration = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `app_graph_nodes` (
+                        `nodeId` TEXT NOT NULL,
+                        `entityGlobalId` TEXT NOT NULL,
+                        `entityType` TEXT NOT NULL,
+                        `localEntityId` TEXT NOT NULL,
+                        `displayLabel` TEXT NOT NULL,
+                        `metadataJson` TEXT NOT NULL,
+                        `isActive` INTEGER NOT NULL,
+                        `createdAtMs` INTEGER NOT NULL,
+                        `updatedAtMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`nodeId`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_app_graph_nodes_entityGlobalId` ON `app_graph_nodes` (`entityGlobalId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_app_graph_nodes_entityType` ON `app_graph_nodes` (`entityType`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_app_graph_nodes_isActive` ON `app_graph_nodes` (`isActive`)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `app_graph_edges` (
+                        `edgeId` TEXT NOT NULL,
+                        `sourceNodeId` TEXT NOT NULL,
+                        `relationType` TEXT NOT NULL,
+                        `targetNodeId` TEXT NOT NULL,
+                        `sourceEventId` TEXT,
+                        `validFromMs` INTEGER NOT NULL,
+                        `validUntilMs` INTEGER,
+                        `createdAtMs` INTEGER NOT NULL,
+                        `updatedAtMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`edgeId`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_app_graph_edges_sourceNodeId_relationType` ON `app_graph_edges` (`sourceNodeId`, `relationType`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_app_graph_edges_targetNodeId_relationType` ON `app_graph_edges` (`targetNodeId`, `relationType`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_app_graph_edges_validUntilMs` ON `app_graph_edges` (`validUntilMs`)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `app_graph_edge_sources` (
+                        `sourceRecordId` TEXT NOT NULL,
+                        `edgeId` TEXT NOT NULL,
+                        `sourceTable` TEXT NOT NULL,
+                        `recordId` TEXT NOT NULL,
+                        `recordedAtMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`sourceRecordId`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_app_graph_edge_sources_edgeId` ON `app_graph_edge_sources` (`edgeId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_app_graph_edge_sources_sourceTable_recordId` ON `app_graph_edge_sources` (`sourceTable`, `recordId`)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `app_asset` (
+                        `assetId` TEXT NOT NULL,
+                        `globalId` TEXT NOT NULL,
+                        `fileName` TEXT NOT NULL,
+                        `mimeType` TEXT NOT NULL,
+                        `categoryDir` TEXT NOT NULL,
+                        `relativePath` TEXT NOT NULL,
+                        `sha256Hash` TEXT NOT NULL,
+                        `fileSizeBytes` INTEGER NOT NULL,
+                        `widthPx` INTEGER,
+                        `heightPx` INTEGER,
+                        `sourceType` TEXT NOT NULL,
+                        `ownerEntityType` TEXT,
+                        `ownerEntityId` TEXT,
+                        `assetVersion` INTEGER NOT NULL,
+                        `processingStatus` TEXT NOT NULL,
+                        `ocrText` TEXT,
+                        `extractedBarcode` TEXT,
+                        `createdAtMs` INTEGER NOT NULL,
+                        `updatedAtMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`assetId`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_app_asset_globalId` ON `app_asset` (`globalId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_app_asset_sha256Hash` ON `app_asset` (`sha256Hash`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_app_asset_ownerEntityType_ownerEntityId` ON `app_asset` (`ownerEntityType`, `ownerEntityId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_app_asset_processingStatus` ON `app_asset` (`processingStatus`)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `app_asset_version` (
+                        `versionId` TEXT NOT NULL,
+                        `assetId` TEXT NOT NULL,
+                        `versionNumber` INTEGER NOT NULL,
+                        `relativePath` TEXT NOT NULL,
+                        `sha256Hash` TEXT NOT NULL,
+                        `fileSizeBytes` INTEGER NOT NULL,
+                        `createdAtMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`versionId`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_app_asset_version_assetId_versionNumber` ON `app_asset_version` (`assetId`, `versionNumber`)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `app_screen_registry` (
+                        `screenId` TEXT NOT NULL,
+                        `globalId` TEXT NOT NULL,
+                        `moduleId` TEXT NOT NULL,
+                        `screenNameTr` TEXT NOT NULL,
+                        `descriptionTr` TEXT NOT NULL,
+                        `route` TEXT NOT NULL,
+                        `availableActionsJson` TEXT NOT NULL,
+                        `relatedEntitiesJson` TEXT NOT NULL,
+                        `searchKeywords` TEXT NOT NULL,
+                        `helpContentTr` TEXT NOT NULL,
+                        `updatedAtMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`screenId`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_app_screen_registry_globalId` ON `app_screen_registry` (`globalId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_app_screen_registry_moduleId` ON `app_screen_registry` (`moduleId`)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `app_workflow_definition` (
+                        `workflowId` TEXT NOT NULL,
+                        `globalId` TEXT NOT NULL,
+                        `moduleId` TEXT NOT NULL,
+                        `titleTr` TEXT NOT NULL,
+                        `purposeTr` TEXT NOT NULL,
+                        `stepSequenceTr` TEXT NOT NULL,
+                        `validationRulesTr` TEXT NOT NULL,
+                        `requiredPermissions` TEXT NOT NULL,
+                        `relatedScreenId` TEXT NOT NULL,
+                        `searchKeywords` TEXT NOT NULL,
+                        `updatedAtMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`workflowId`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_app_workflow_definition_globalId` ON `app_workflow_definition` (`globalId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_app_workflow_definition_moduleId` ON `app_workflow_definition` (`moduleId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_app_workflow_definition_relatedScreenId` ON `app_workflow_definition` (`relatedScreenId`)")
+            }
+        }
+
+        fun defaultMigrations(): List<Migration> = listOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
 
         fun withDefaultMigrations(): MigrationRegistry = MigrationRegistry(defaultMigrations())
     }
@@ -750,7 +903,7 @@ class DatabaseInfrastructureRepository(
                     context,
                     ZaikoFoundationDatabase::class.java,
                     ZaikoFoundationDatabase.DATABASE_NAME
-                )
+                ).setJournalMode(androidx.room.RoomDatabase.JournalMode.WRITE_AHEAD_LOGGING)
             }
             val migrations = migrationRegistry.registeredMigrations()
             if (migrations.isNotEmpty()) {

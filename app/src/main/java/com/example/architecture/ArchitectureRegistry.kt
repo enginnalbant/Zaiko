@@ -68,7 +68,10 @@ object DependencyRegistry {
         DependencyRule("AI_OPERATIONAL", "AI_GATEWAY", allowed = true, ruleCode = "AI_GATEWAY_CONTROLLED_ACCESS"),
         DependencyRule("AI_OPERATIONAL", "RAW_SQL_EXECUTION", allowed = false, ruleCode = "AI_RAW_SQL_PROHIBITED"),
         DependencyRule("AI_OPERATIONAL", "AUDIT_MUTATION", allowed = false, ruleCode = "AI_AUDIT_APPEND_ONLY"),
-        DependencyRule("AI_OPERATIONAL", "AUTOMATIC_TOOL_CALLING", allowed = false, ruleCode = "MANUAL_TOOL_EXECUTION_REQUIRED")
+        DependencyRule("AI_OPERATIONAL", "AUTOMATIC_TOOL_CALLING", allowed = false, ruleCode = "MANUAL_TOOL_EXECUTION_REQUIRED"),
+        DependencyRule("AI_DATABASE", "APP_DATABASE_RAW_ACCESS", allowed = false, ruleCode = "DUAL_DB_ISOLATION_ENFORCED"),
+        DependencyRule("APP_GRAPH", "AI_CONFIDENCE_MUTATION", allowed = false, ruleCode = "APP_GRAPH_VERIFIED_FACTS_ONLY"),
+        DependencyRule("SQLITE_STORAGE", "LARGE_BINARY_BLOB", allowed = false, ruleCode = "NO_LARGE_SQLITE_BLOBS")
     )
 
     fun isEdgePermitted(sourceLayer: String, targetLayer: String): Boolean {
@@ -109,6 +112,10 @@ class ArchitectureValidator(
             "SecurityKeystoreEngine",
             "BackgroundTaskWorkManagerEngine",
             "RoomDatabaseEngine",
+            "DualDatabaseConnectionManager",
+            "ApplicationGraphEngine",
+            "AssetStorageEngine",
+            "ScreenWorkflowRegistry",
             "PortableBackupEngine",
             "DualAiRuntimeContracts",
             "AiKnowledgeDatabaseEngine",

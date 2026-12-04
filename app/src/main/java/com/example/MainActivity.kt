@@ -68,6 +68,7 @@ import com.example.features.ai.presentation.AiAssistantScreen
 import com.example.features.ai.presentation.AiControlCenterScreen
 import com.example.features.ai.presentation.AiModelAndPerformanceScreen
 import com.example.features.ai.presentation.AiViewModel
+import com.example.features.ai.presentation.DatabaseAndGraphControlScreen
 import com.example.features.ai.presentation.KnowledgeCoverageScreen
 import com.example.features.inventory.domain.FixedQuantity
 import com.example.features.inventory.presentation.InventorySheetState
@@ -84,7 +85,8 @@ private enum class FullScreenToolOverlay {
     AI_ASSISTANT,
     AI_CONTROL_CENTER,
     AI_KNOWLEDGE_COVERAGE,
-    AI_MODEL_AND_PERFORMANCE
+    AI_MODEL_AND_PERFORMANCE,
+    DATABASE_AND_GRAPH_CONTROL
 }
 
 /**
@@ -209,6 +211,13 @@ private fun ZaikoAppRoot(
 
             FullScreenToolOverlay.AI_MODEL_AND_PERFORMANCE -> {
                 AiModelAndPerformanceScreen(
+                    viewModel = aiViewModel,
+                    onBack = { activeOverlay = FullScreenToolOverlay.NONE }
+                )
+            }
+
+            FullScreenToolOverlay.DATABASE_AND_GRAPH_CONTROL -> {
+                DatabaseAndGraphControlScreen(
                     viewModel = aiViewModel,
                     onBack = { activeOverlay = FullScreenToolOverlay.NONE }
                 )
@@ -352,6 +361,7 @@ private fun ZaikoAppRoot(
                                             onOpenAiControlCenter = { activeOverlay = FullScreenToolOverlay.AI_CONTROL_CENTER },
                                             onOpenKnowledgeCoverage = { activeOverlay = FullScreenToolOverlay.AI_KNOWLEDGE_COVERAGE },
                                             onOpenModelAndPerformance = { activeOverlay = FullScreenToolOverlay.AI_MODEL_AND_PERFORMANCE },
+                                            onOpenDatabaseAndGraphControl = { activeOverlay = FullScreenToolOverlay.DATABASE_AND_GRAPH_CONTROL },
                                             onOpenDesignGallery = { activeOverlay = FullScreenToolOverlay.DESIGN_SYSTEM_GALLERY },
                                             onOpenCoreConsole = { activeOverlay = FullScreenToolOverlay.CORE_INFRASTRUCTURE_CONSOLE }
                                         )
@@ -510,6 +520,7 @@ private fun MoreMenuScreen(
     onOpenAiControlCenter: () -> Unit,
     onOpenKnowledgeCoverage: () -> Unit,
     onOpenModelAndPerformance: () -> Unit,
+    onOpenDatabaseAndGraphControl: () -> Unit,
     onOpenDesignGallery: () -> Unit,
     onOpenCoreConsole: () -> Unit
 ) {
@@ -559,6 +570,13 @@ private fun MoreMenuScreen(
                             onClick = onOpenModelAndPerformance,
                             variant = ZaikoButtonVariant.OUTLINED,
                             leadingIcon = ZaikoIcons.Tune,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        ZaikoButton(
+                            text = "Veritabanı, Çift Graf ve Varlık Merkezi",
+                            onClick = onOpenDatabaseAndGraphControl,
+                            variant = ZaikoButtonVariant.OUTLINED,
+                            leadingIcon = ZaikoIcons.Inventory,
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
