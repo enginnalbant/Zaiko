@@ -6,7 +6,11 @@ import com.example.core.ai.optimization.OptimizationExecutor
 import com.example.core.ai.runtime.AiRuntimeManager
 import com.example.core.ai.runtime.IsolatedContractAiRuntimeManager
 import com.example.core.ai.supervisor.AiArchitectureSupervisor
+import com.example.core.background.BackgroundTaskEngine
 import com.example.core.background.BackgroundTaskRegistry
+import com.example.core.background.InMemoryTaskSchedulerBackend
+import com.example.core.background.TaskSchedulerBackend
+import com.example.core.background.WorkManagerTaskSchedulerBackend
 import com.example.core.backup.BackupCoordinator
 import com.example.core.common.AppClock
 import com.example.core.common.CapabilityRegistry
@@ -33,25 +37,50 @@ import com.example.core.device.AndroidDeviceIntelligenceEngine
 import com.example.core.device.DeviceIntelligenceEngine
 import com.example.core.diagnostics.DiagnosticsManager
 import com.example.core.events.EventDispatcher
+import com.example.core.events.EventOutboxStore
 import com.example.core.lifecycle.LifecycleManager
 import com.example.core.policy.PolicyEngine
 import com.example.core.resources.AdaptiveResourceManager
 import com.example.core.security.SecurityEngine
+import com.example.core.services.AiGatewayService
+import com.example.core.services.BackupService
+import com.example.core.services.ConfigurationService
+import com.example.core.services.CoreAiGatewayService
+import com.example.core.services.CoreBackupService
+import com.example.core.services.CoreConfigurationService
+import com.example.core.services.CoreDatabaseService
+import com.example.core.services.CoreFileService
+import com.example.core.services.CoreLoggingService
+import com.example.core.services.CoreNotificationService
+import com.example.core.services.CorePermissionService
+import com.example.core.services.CoreSearchService
+import com.example.core.services.CoreValidationService
+import com.example.core.services.DatabaseService
+import com.example.core.services.FileService
+import com.example.core.services.LoggingService
+import com.example.core.services.NotificationService
+import com.example.core.services.PermissionService
+import com.example.core.services.SearchService
+import com.example.core.services.ServiceEngine
+import com.example.core.services.ValidationService
 
 /**
- * Deterministic Constructor-Injected Dependency Container (Blueprint Section 16).
- * Avoids runtime reflection and supports seamless test doubles for Robolectric/JVM tests.
+ * Deterministic Constructor-Injected Dependency Container (Phase 2 Core Optimization).
+ * Wires all standardized Core Engines, all 10 Shared Services in ServiceEngine, and the
+ * ApplicationCoreController without runtime reflection.
  */
 class DependencyContainer(
     val appContext: Context,
     val clock: AppClock = SystemAppClock(),
     deviceEngineOverride: DeviceIntelligenceEngine? = null,
     configStoreOverride: ConfigPersistenceStore? = null,
+    outboxStoreOverride: EventOutboxStore? = null,
+    taskSchedulerOverride: TaskSchedulerBackend? = null,
     inMemoryDatabaseForTests: Boolean = false
 ) {
     val versionManager = VersionManager()
     val errorManager = ErrorManager(clock = clock)
-    val eventDispatcher = EventDispatcher()
+    val eventDispatcher = EventDispatcher(outboxStore = outboxStoreOverride)
     val serviceRegistry = ServiceRegistry()
     val capabilityRegistry = CapabilityRegistry()
     val lifecycleManager = LifecycleManager()
@@ -74,8 +103,13 @@ class DependencyContainer(
         eventDispatcher = eventDispatcher
     )
 
-    val migrationRegistry = MigrationRegistry()
-    val queryMonitor = QueryMonitor(eventDispatcher)
+    val migrationRegistry = MigrationRegistry.withDefaultMigrations()
+    val queryMonitor = QueryMonitor(
+        eventDispatcher = eventDispatcher,
+        slowQueryThresholdMsProvider = {
+            configurationManager.getInt(ConfigurationManager.KEY_DB_SLOW_QUERY_MS).toLong()
+        }
+    )
     val database: ZaikoFoundationDatabase = DatabaseInfrastructureRepository.buildDatabase(
         context = appContext,
         migrationRegistry = migrationRegistry,
@@ -107,6 +141,16 @@ class DependencyContainer(
         eventDispatcher = eventDispatcher
     )
 
+    val taskSchedulerBackend: TaskSchedulerBackend = taskSchedulerOverride
+        ?: if (inMemoryDatabaseForTests) InMemoryTaskSchedulerBackend() else WorkManagerTaskSchedulerBackend(appContext)
+
+    val backgroundTaskEngine = BackgroundTaskEngine(
+        backend = taskSchedulerBackend,
+        legacyRegistry = backgroundTaskRegistry,
+        eventDispatcher = eventDispatcher,
+        diagnosticsManager = diagnosticsManager
+    )
+
     val aiRuntimeManager: AiRuntimeManager = IsolatedContractAiRuntimeManager()
     val policyEngine = PolicyEngine(configurationManager)
     val aiSupervisor = AiArchitectureSupervisor(policyEngine)
@@ -116,12 +160,46 @@ class DependencyContainer(
         dbRepository = dbRepository
     )
 
+    // Phase 2 Service Management Engine & 10 Standardized Shared Services
+    val serviceEngine = ServiceEngine(
+        serviceRegistry = serviceRegistry,
+        lifecycleManager = lifecycleManager,
+        errorManager = errorManager,
+        eventDispatcher = eventDispatcher
+    )
+
+    val databaseService: DatabaseService = CoreDatabaseService(dbRepository)
+    val configurationService: ConfigurationService = CoreConfigurationService(configurationManager)
+    val loggingService: LoggingService = CoreLoggingService(diagnosticsManager = diagnosticsManager)
+    val notificationService: NotificationService = CoreNotificationService(
+        dedupWindowMinutesProvider = {
+            configurationManager.getInt(ConfigurationManager.KEY_NOTIFICATION_DEDUP_MINUTES)
+        }
+    )
+    val validationService: ValidationService = CoreValidationService()
+    val fileService: FileService = CoreFileService(
+        sandboxRootDir = appContext.filesDir,
+        resourceEngine = adaptiveResourceManager,
+        diagnosticsManager = diagnosticsManager
+    )
+    val backupService: BackupService = CoreBackupService(backupCoordinator)
+    val searchService: SearchService = CoreSearchService()
+    val permissionService: PermissionService = CorePermissionService(securityEngine = securityEngine)
+    val aiGatewayService: AiGatewayService = CoreAiGatewayService(
+        runtimeManager = aiRuntimeManager,
+        permissionService = permissionService,
+        configurationManager = configurationManager,
+        resourceEngine = adaptiveResourceManager,
+        diagnosticsManager = diagnosticsManager
+    )
+
     val architectureValidator = ArchitectureValidator(
         serviceRegistry = serviceRegistry,
         versionManager = versionManager,
         migrationRegistry = migrationRegistry,
         securityEngine = securityEngine,
-        configurationManager = configurationManager
+        configurationManager = configurationManager,
+        serviceEngine = serviceEngine
     )
 
     // Layer 3 Use Cases
@@ -147,7 +225,33 @@ class DependencyContainer(
 
     val startupCoordinator = StartupCoordinator(this)
 
+    val coreController = ApplicationCoreController(
+        serviceEngine = serviceEngine,
+        resourceEngine = adaptiveResourceManager,
+        configurationManager = configurationManager,
+        backgroundTaskEngine = backgroundTaskEngine,
+        aiRuntimeManager = aiRuntimeManager,
+        lifecycleManager = lifecycleManager,
+        diagnosticsManager = diagnosticsManager,
+        errorManager = errorManager,
+        eventDispatcher = eventDispatcher,
+        bootstrapExecutor = { startupCoordinator.bootstrap() }
+    )
+
     fun registerAllCoreServices() {
+        // Register all 10 standardized managed services in ServiceEngine
+        serviceEngine.register(databaseService)
+        serviceEngine.register(configurationService)
+        serviceEngine.register(loggingService)
+        serviceEngine.register(notificationService)
+        serviceEngine.register(validationService)
+        serviceEngine.register(fileService)
+        serviceEngine.register(backupService)
+        serviceEngine.register(searchService)
+        serviceEngine.register(permissionService)
+        serviceEngine.register(aiGatewayService)
+
+        // Retain Phase 1 core engine registrations in ServiceRegistry for backward compatibility
         serviceRegistry.register("version_manager", versionManager)
         serviceRegistry.register("error_manager", errorManager)
         serviceRegistry.register("event_dispatcher", eventDispatcher)
@@ -165,6 +269,8 @@ class DependencyContainer(
         serviceRegistry.register("ai_supervisor", aiSupervisor)
         serviceRegistry.register("architecture_validator", architectureValidator)
         serviceRegistry.register("background_registry", backgroundTaskRegistry)
+        serviceRegistry.register("background_task_engine", backgroundTaskEngine)
+        serviceRegistry.register("service_engine", serviceEngine)
     }
 
     fun closeForTests() {

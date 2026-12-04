@@ -66,7 +66,7 @@ class FoundationIntegrationRobolectricTest {
         assertTrue(reportResult is AppResult.Success)
         val report = (reportResult as AppResult.Success).value
         assertTrue(report.isHealthy)
-        assertEquals(1, report.schemaVersion)
+        assertEquals(com.example.core.database.ZaikoFoundationDatabase.CURRENT_SCHEMA_VERSION, report.schemaVersion)
         assertTrue(container.queryMonitor.metrics.value.totalQueries >= 2)
         assertEquals(0, container.queryMonitor.metrics.value.failedQueries)
     }

@@ -32,8 +32,13 @@ interface ValidationContract<in T> {
 }
 
 interface DomainEvent {
+    val eventId: String
     val eventType: String
     val sourceComponent: String
+    val entityId: String?
+    val payloadVersion: Int
+    val correlationId: String?
+    val requiresPersistence: Boolean
     val occurredAtMs: Long
 }
 

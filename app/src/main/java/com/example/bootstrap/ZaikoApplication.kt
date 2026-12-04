@@ -2,7 +2,6 @@ package com.example.bootstrap
 
 import android.app.Application
 import android.content.ComponentCallbacks2
-import com.example.core.events.CoreEvent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -10,8 +9,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Layer 1 Application Bootstrap entry point for Zaiko.
- * Initializes DependencyContainer deterministically and forwards Android memory-pressure callbacks
- * to the EventDispatcher and isolated AI Runtime Manager.
+ * Delegates deterministic initialization and memory-pressure coordination to ApplicationCoreController.
  */
 class ZaikoApplication : Application() {
 
@@ -24,7 +22,7 @@ class ZaikoApplication : Application() {
         super.onCreate()
         container = DependencyContainer(appContext = applicationContext)
         appScope.launch {
-            container.startupCoordinator.bootstrap()
+            container.coreController.initialize()
         }
     }
 
@@ -33,8 +31,7 @@ class ZaikoApplication : Application() {
         super.onTrimMemory(level)
         if (!::container.isInitialized) return
         if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
-            container.eventDispatcher.publish(CoreEvent.MemoryPressureSignal(level))
-            container.aiRuntimeManager.onMemoryPressure(level)
+            container.coreController.onMemoryTrim(level)
         }
     }
 }

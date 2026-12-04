@@ -1,7 +1,7 @@
 <resources>
     <string name="app_name">Zaiko</string>
     <string name="host_subtitle">Çevrimdışı Öncelikli Adaptif Çekirdek Konsolu</string>
-    <string name="phase_badge">Faz 1 • Mimari Temel</string>
+    <string name="phase_badge">Faz 2 • Çekirdek Optimizasyonu</string>
     <string name="offline_ready_badge">Çevrimdışı Hazır</string>
     <string name="cd_refresh_telemetry">Cihaz ve sistem telemetrisini yenile</string>
     <string name="cd_zaiko_logo">Zaiko çekirdek simgesi</string>
@@ -68,7 +68,7 @@
 
     <!-- AI Supervisor & Policy Engine -->
     <string name="section_ai_supervisor">YZ Mimari Denetçisi ve Politika Motoru</string>
-    <string name="ai_runtime_contract_summary">Sözleşme: Qwen3-0.6B INT4 (LiteRT-LM) • Model yüklü değil; kurallar motoru etkin</string>
+    <string name="ai_runtime_contract_summary">Çift YZ Sözleşmesi: Qwen3.5-0.8B &amp; Qwen3.5-2B (LiteRT-LM) • Modeller devre dışı; kurallar motoru etkin</string>
     <string name="ai_supervisor_empty_hint">7 denetim alanını taramak ve politika korumalı yapılandırılmış önerileri test etmek için Denetçi Analizi çalıştırın.</string>
     <string name="verdict_permitted">Politika Onaylı</string>
     <string name="verdict_advisory">Bilgi Amaçlı</string>

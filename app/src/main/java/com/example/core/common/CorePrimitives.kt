@@ -40,6 +40,53 @@ class SystemAppClock : AppClock {
 }
 
 /**
+ * Pure JVM sensitive-data redactor shared by ErrorManager, LoggingService, and DiagnosticsManager.
+ */
+object SensitiveDataRedactor {
+    private val SENSITIVE_PATTERN = Regex(
+        "(password|parola|sifre|token|secret|key|credential|authorization)\\s*[:=]\\s*[^\\s,;\"'}]+",
+        RegexOption.IGNORE_CASE
+    )
+
+    fun redact(raw: String, maxLength: Int = 300): String =
+        raw.replace(SENSITIVE_PATTERN, "$1=[REDACTED]").take(maxLength)
+}
+
+/**
+ * Pure-Kotlin JSON object serializer safe in both Android runtime and pure JVM unit tests.
+ */
+object CoreJson {
+    fun escape(value: String): String = buildString(value.length + 8) {
+        for (ch in value) {
+            when (ch) {
+                '\\' -> append("\\\\")
+                '"' -> append("\\\"")
+                '\n' -> append("\\n")
+                '\r' -> append("\\r")
+                '\t' -> append("\\t")
+                else -> append(ch)
+            }
+        }
+    }
+
+    fun encodeObject(entries: Map<String, Any?>): String = buildString {
+        append('{')
+        var first = true
+        for ((k, v) in entries) {
+            if (!first) append(',')
+            first = false
+            append('"').append(escape(k)).append("\":")
+            when (v) {
+                null -> append("null")
+                is Number, is Boolean -> append(v.toString())
+                else -> append('"').append(escape(v.toString())).append('"')
+            }
+        }
+        append('}')
+    }
+}
+
+/**
  * Centralized error collector keeping a bounded ring buffer of sanitized technical errors.
  */
 class ErrorManager(
@@ -56,10 +103,7 @@ class ErrorManager(
         severity: ErrorSeverity = ErrorSeverity.ERROR,
         recoverable: Boolean = true
     ): AppError {
-        val sanitized = technicalMessage
-            .replace(Regex("password\\s*=\\s*[^\\s,;]+", RegexOption.IGNORE_CASE), "password=[REDACTED]")
-            .replace(Regex("key\\s*=\\s*[^\\s,;]+", RegexOption.IGNORE_CASE), "key=[REDACTED]")
-            .take(240)
+        val sanitized = SensitiveDataRedactor.redact(technicalMessage, maxLength = 240)
         val entry = AppError(
             code = code,
             component = component,
@@ -71,6 +115,12 @@ class ErrorManager(
         _recentErrors.value = (_recentErrors.value + entry).takeLast(maxStoredErrors)
         return entry
     }
+
+    fun frequencyByComponent(): Map<String, Int> =
+        _recentErrors.value.groupingBy { it.component }.eachCount()
+
+    fun frequencyBySeverity(): Map<ErrorSeverity, Int> =
+        _recentErrors.value.groupingBy { it.severity }.eachCount()
 
     fun clear() {
         _recentErrors.value = emptyList()
@@ -89,13 +139,13 @@ data class InfrastructureVersions(
 
 class VersionManager(
     val versions: InfrastructureVersions = InfrastructureVersions(
-        appVersionName = "1.0.0-foundation",
-        appVersionCode = 1,
-        architectureVersion = "1.0.0",
-        configSchemaVersion = 1,
-        databaseSchemaVersion = 1,
+        appVersionName = "2.0.0-core",
+        appVersionCode = 2,
+        architectureVersion = "2.0.0",
+        configSchemaVersion = 2,
+        databaseSchemaVersion = 2,
         backupFormatVersion = 1,
-        aiContractVersion = "1.0.0"
+        aiContractVersion = "2.0.0"
     )
 )
 

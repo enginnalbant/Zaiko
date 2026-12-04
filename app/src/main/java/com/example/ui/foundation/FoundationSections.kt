@@ -184,7 +184,7 @@ fun HeroFoundationHeader(
                 )
                 HeroMetricTile(
                     label = stringResource(R.string.metric_schema_version),
-                    value = "v1",
+                    value = "v${com.example.core.database.ZaikoFoundationDatabase.CURRENT_SCHEMA_VERSION}",
                     modifier = Modifier.weight(1f)
                 )
             }

@@ -150,8 +150,8 @@ class FoundationViewModel(
 
     private fun ensureBootstrapAndInitialSnapshot() {
         viewModelScope.launch {
-            if (!container.startupCoordinator.state.value.isCompleted) {
-                container.startupCoordinator.bootstrap()
+            if (!container.coreController.isInfrastructureReady()) {
+                container.coreController.initialize()
             }
             val archResult = container.validateArchitectureUseCase()
             if (archResult is AppResult.Success) {
@@ -169,8 +169,11 @@ class FoundationViewModel(
     fun refreshTelemetry() {
         viewModelScope.launch {
             val (_, budget) = container.adaptiveResourceManager.refresh()
-            container.backgroundTaskRegistry.evaluateConstraints(budget)
-            container.aiRuntimeManager.evaluateAvailability(budget)
+            container.backgroundTaskEngine.evaluateResourceBudget(budget)
+            val modelsEnabled = container.configurationManager.getBoolean(
+                com.example.core.configuration.ConfigurationManager.KEY_AI_MODELS_ENABLED
+            )
+            container.aiRuntimeManager.evaluateAllAgents(budget, modelsEnabled = modelsEnabled)
             _uiState.update {
                 it.copy(
                     securityStatus = container.securityEngine.auditStatus(),

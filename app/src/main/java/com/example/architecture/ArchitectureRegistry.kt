@@ -2,11 +2,13 @@ package com.example.architecture
 
 import com.example.core.common.ServiceRegistry
 import com.example.core.common.VersionManager
+import com.example.core.configuration.ConfigDomain
 import com.example.core.configuration.ConfigurationManager
 import com.example.core.contracts.ModuleContract
 import com.example.core.database.MigrationRegistry
 import com.example.core.database.ZaikoFoundationDatabase
 import com.example.core.security.SecurityEngine
+import com.example.core.services.ServiceEngine
 import com.example.localization.TurkishLocalization
 
 data class DependencyRule(
@@ -45,7 +47,8 @@ data class ArchitectureValidationReport(
 )
 
 /**
- * Declares permitted and prohibited inter-layer dependencies from Blueprint Section 13.
+ * Declares permitted and prohibited inter-layer and core-engine interaction rules
+ * from Blueprint Section 2.3 and Clean Architecture boundaries.
  */
 object DependencyRegistry {
     val rules: List<DependencyRule> = listOf(
@@ -54,10 +57,14 @@ object DependencyRegistry {
         DependencyRule("VIEWMODEL", "USECASE", allowed = true, ruleCode = "VIEWMODEL_TO_USECASE_ALLOWED"),
         DependencyRule("USECASE", "REPOSITORY", allowed = true, ruleCode = "USECASE_TO_REPOSITORY_ALLOWED"),
         DependencyRule("REPOSITORY", "DATABASE", allowed = true, ruleCode = "REPOSITORY_TO_DB_ALLOWED"),
+        DependencyRule("CORE_ENGINE", "FEATURE_MODULE", allowed = false, ruleCode = "CORE_TO_FEATURE_PROHIBITED"),
+        DependencyRule("MODULE", "SERVICE_ENGINE", allowed = true, ruleCode = "SHARED_SERVICES_REQUIRED"),
+        DependencyRule("MODULE", "CONFIG_MANAGER", allowed = true, ruleCode = "CENTRALIZED_CONFIG_REQUIRED"),
+        DependencyRule("MODULE", "OTHER_MODULE_DIRECT", allowed = false, ruleCode = "CONTRACT_ONLY_CROSS_MODULE"),
         DependencyRule("AI_SUPERVISOR", "DIAGNOSTICS_READ_ONLY", allowed = true, ruleCode = "AI_READ_ONLY_DIAGNOSTICS"),
         DependencyRule("AI_SUPERVISOR", "CRITICAL_DATA_WRITE", allowed = false, ruleCode = "AI_DIRECT_WRITE_PROHIBITED"),
-        DependencyRule("MODULE", "CONFIG_MANAGER", allowed = true, ruleCode = "CENTRALIZED_CONFIG_REQUIRED"),
-        DependencyRule("MODULE", "OTHER_MODULE_DIRECT", allowed = false, ruleCode = "CONTRACT_ONLY_CROSS_MODULE")
+        DependencyRule("AI_OPERATIONAL", "AI_GATEWAY", allowed = true, ruleCode = "AI_GATEWAY_CONTROLLED_ACCESS"),
+        DependencyRule("AI_OPERATIONAL", "RAW_SQL_EXECUTION", allowed = false, ruleCode = "AI_RAW_SQL_PROHIBITED")
     )
 
     fun isEdgePermitted(sourceLayer: String, targetLayer: String): Boolean {
@@ -70,33 +77,41 @@ object DependencyRegistry {
 }
 
 /**
- * Runtime Architecture Manifest builder & contract boundary validator.
+ * Runtime Architecture Manifest builder & Phase 2 Core Optimization boundary validator.
  */
 class ArchitectureValidator(
     private val serviceRegistry: ServiceRegistry,
     private val versionManager: VersionManager,
     private val migrationRegistry: MigrationRegistry,
     private val securityEngine: SecurityEngine,
-    private val configurationManager: ConfigurationManager
+    private val configurationManager: ConfigurationManager,
+    private val serviceEngine: ServiceEngine? = null
 ) {
     fun buildManifest(): ArchitectureManifest = ArchitectureManifest(
         appName = "Zaiko",
         architectureVersion = versionManager.versions.architectureVersion,
-        phaseCode = "PHASE_1_FOUNDATION_ONLY",
+        phaseCode = "PHASE_2_CORE_OPTIMIZATION",
         coreServices = serviceRegistry.registeredIds.value.sorted(),
         infrastructureEngines = listOf(
-            "RoomDatabaseEngine",
+            "ApplicationCoreController",
+            "AdaptiveResourceEngine",
+            "ServiceManagementEngine",
+            "ConfigurationEngine",
+            "EventOutboxEngine",
+            "PerformanceDiagnosticsEngine",
+            "LifecycleEngine",
             "SecurityKeystoreEngine",
+            "BackgroundTaskWorkManagerEngine",
+            "RoomDatabaseEngine",
             "PortableBackupEngine",
-            "DiagnosticsEngine",
-            "IsolatedAiRuntimeContracts",
-            "BackgroundTaskRegistry"
+            "DualAiRuntimeContracts"
         ),
-        allowedDatabaseTables = ZaikoFoundationDatabase.ALLOWED_PHASE1_TABLES,
+        allowedDatabaseTables = ZaikoFoundationDatabase.ALLOWED_CORE_TABLES,
         databaseSchemaVersion = ZaikoFoundationDatabase.CURRENT_SCHEMA_VERSION,
         designSystemMode = "MATERIAL_3_NATIVE_TOKENS_NO_LIQUID_GLASS",
         primaryLocale = TurkishLocalization.primaryLocale.toLanguageTag(),
         reservedFutureFeatureSlots = listOf(
+            "RESERVED_DASHBOARD_MODULE",
             "RESERVED_INVENTORY_MODULE",
             "RESERVED_SUPPLIER_MODULE",
             "RESERVED_PURCHASING_MODULE",
@@ -110,6 +125,9 @@ class ArchitectureValidator(
         val manifest = buildManifest()
         val security = securityEngine.auditStatus()
         val migrationValidation = migrationRegistry.validateContinuity(ZaikoFoundationDatabase.CURRENT_SCHEMA_VERSION)
+        val requiredServicesRegistered = serviceEngine == null ||
+            ServiceEngine.REQUIRED_CORE_SERVICES.all { serviceEngine.isRegistered(it) }
+        val allTenConfigDomainsCovered = configurationManager.coveredDomains().containsAll(ConfigDomain.entries)
 
         val checks = listOf(
             ArchitectureCheckItem(
@@ -117,10 +135,10 @@ class ArchitectureValidator(
                 passed = manifest.allowedDatabaseTables.none {
                     it.contains("stock") || it.contains("inventory") || it.contains("supplier") || it.contains("purchase")
                 },
-                detailCode = "TABLES_${manifest.allowedDatabaseTables.size}_INFRA_ONLY"
+                detailCode = "TABLES_${manifest.allowedDatabaseTables.size}_CORE_ONLY"
             ),
             ArchitectureCheckItem(
-                checkId = "CHECK_NO_BUSINESS_MODULES_PHASE1",
+                checkId = "CHECK_NO_PREMATURE_FEATURE_MODULES",
                 passed = manifest.registeredBusinessModules.isEmpty() &&
                     configurationManager.getBoolean(ConfigurationManager.KEY_FEATURE_MODULES_LOCKED),
                 detailCode = "RESERVED_SLOTS_${manifest.reservedFutureFeatureSlots.size}"
@@ -128,12 +146,14 @@ class ArchitectureValidator(
             ArchitectureCheckItem(
                 checkId = "CHECK_NON_DESTRUCTIVE_MIGRATIONS",
                 passed = !migrationRegistry.allowDestructiveFallback && migrationValidation.isValid,
-                detailCode = "DESTRUCTIVE_FALLBACK_DISABLED"
+                detailCode = "SCHEMA_V${manifest.databaseSchemaVersion}_CONTINUOUS"
             ),
             ArchitectureCheckItem(
                 checkId = "CHECK_LAYER_BOUNDARY_RULES",
                 passed = !DependencyRegistry.isEdgePermitted("UI", "DATABASE") &&
+                    !DependencyRegistry.isEdgePermitted("CORE_ENGINE", "FEATURE_MODULE") &&
                     !DependencyRegistry.isEdgePermitted("AI_SUPERVISOR", "CRITICAL_DATA_WRITE") &&
+                    !DependencyRegistry.isEdgePermitted("AI_OPERATIONAL", "RAW_SQL_EXECUTION") &&
                     DependencyRegistry.isEdgePermitted("UI", "VIEWMODEL"),
                 detailCode = "RULES_${manifest.dependencyRules.size}_ENFORCED"
             ),
@@ -149,9 +169,14 @@ class ArchitectureValidator(
                 detailCode = "LOCALE_${manifest.primaryLocale}"
             ),
             ArchitectureCheckItem(
-                checkId = "CHECK_CORE_SERVICES_REGISTERED",
-                passed = manifest.coreServices.size >= 8,
-                detailCode = "SERVICES_${manifest.coreServices.size}"
+                checkId = "CHECK_SHARED_SERVICE_ENGINE",
+                passed = manifest.coreServices.size >= 10 && requiredServicesRegistered,
+                detailCode = "SHARED_SERVICES_${serviceEngine?.count() ?: manifest.coreServices.size}"
+            ),
+            ArchitectureCheckItem(
+                checkId = "CHECK_TEN_CONFIGURATION_DOMAINS",
+                passed = allTenConfigDomainsCovered,
+                detailCode = "DOMAINS_${configurationManager.coveredDomains().size}_OF_${ConfigDomain.entries.size}"
             )
         )
 

@@ -12,8 +12,8 @@ import androidx.room.RoomDatabase
 import kotlinx.coroutines.flow.Flow
 
 /**
- * Infrastructure-only Room entities.
- * Blueprint Section 9.2 strictly prohibits creating stock, supplier, purchase, or inventory tables in Phase 1.
+ * Core infrastructure Room entities (Phases 1-2).
+ * Strictly excludes business feature tables (stock, inventory, supplier, procurement) until Phase 4.
  */
 @Entity(tableName = "schema_metadata")
 data class SchemaMetadataEntity(
@@ -74,6 +74,30 @@ data class OptimizationAuditEntity(
     val updatedAtMs: Long
 )
 
+/**
+ * Phase 2 Core Persistent Event Outbox table (added via non-destructive Migration 1 -> 2).
+ * Guarantees important operational and core events survive process termination.
+ */
+@Entity(
+    tableName = "event_outbox",
+    indices = [
+        Index(value = ["status", "occurredAtMs"]),
+        Index(value = ["eventType"])
+    ]
+)
+data class EventOutboxEntity(
+    @PrimaryKey val eventId: String,
+    val eventType: String,
+    val sourceComponent: String,
+    val entityId: String? = null,
+    val payloadVersion: Int = 1,
+    val correlationId: String? = null,
+    val payloadJson: String,
+    val status: String,
+    val occurredAtMs: Long,
+    val processedAtMs: Long? = null
+)
+
 @Dao
 interface FoundationDao {
     @Query("SELECT * FROM schema_metadata WHERE id = 1")
@@ -111,6 +135,22 @@ interface FoundationDao {
 
     @Query("SELECT * FROM optimization_audit WHERE optimizationId = :id LIMIT 1")
     suspend fun getOptimizationAudit(id: String): OptimizationAuditEntity?
+
+    // Phase 2 Core Event Outbox operations
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertEventOutbox(event: EventOutboxEntity)
+
+    @Query("SELECT * FROM event_outbox WHERE status = 'PENDING' ORDER BY occurredAtMs ASC LIMIT :limit")
+    suspend fun getPendingEventOutbox(limit: Int = 50): List<EventOutboxEntity>
+
+    @Query("UPDATE event_outbox SET status = 'PROCESSED', processedAtMs = :processedAtMs WHERE eventId = :eventId")
+    suspend fun markEventOutboxProcessed(eventId: String, processedAtMs: Long)
+
+    @Query("SELECT COUNT(*) FROM event_outbox WHERE status = 'PENDING'")
+    suspend fun countPendingEventOutbox(): Int
+
+    @Query("SELECT COUNT(*) FROM event_outbox WHERE status = 'PENDING'")
+    fun observePendingEventOutboxCount(): Flow<Int>
 }
 
 @Database(
@@ -118,7 +158,8 @@ interface FoundationDao {
         SchemaMetadataEntity::class,
         DiagnosticEventEntity::class,
         BackupRecordEntity::class,
-        OptimizationAuditEntity::class
+        OptimizationAuditEntity::class,
+        EventOutboxEntity::class
     ],
     version = ZaikoFoundationDatabase.CURRENT_SCHEMA_VERSION,
     exportSchema = false
@@ -128,11 +169,11 @@ abstract class ZaikoFoundationDatabase : RoomDatabase() {
 
     companion object {
         const val DATABASE_NAME = "zaiko_foundation.db"
-        const val CURRENT_SCHEMA_VERSION = 1
+        const val CURRENT_SCHEMA_VERSION = 2
 
         /**
          * Explicit infrastructure table allow-list validated by ArchitectureValidator
-         * to guarantee zero premature business tables exist in Phase 1.
+         * to guarantee zero premature business tables exist in Phases 1-2.
          */
         val ALLOWED_PHASE1_TABLES = setOf(
             "schema_metadata",
@@ -140,5 +181,7 @@ abstract class ZaikoFoundationDatabase : RoomDatabase() {
             "backup_record",
             "optimization_audit"
         )
+
+        val ALLOWED_CORE_TABLES = ALLOWED_PHASE1_TABLES + "event_outbox"
     }
 }
