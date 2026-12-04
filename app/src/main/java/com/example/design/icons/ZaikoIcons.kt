@@ -1,13 +1,14 @@
 package com.example.design.icons
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.ShoppingCart
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Business
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -35,7 +36,6 @@ import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.ShoppingCart
-import androidx.compose.material.icons.rounded.Sort
 import androidx.compose.material.icons.rounded.SouthWest
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Tune
@@ -92,14 +92,14 @@ object ZaikoIcons {
     val StockIn: ImageVector = Icons.Rounded.SouthWest
     val StockOut: ImageVector = Icons.Rounded.NorthEast
     val Filter: ImageVector = Icons.Rounded.FilterList
-    val Sort: ImageVector = Icons.Rounded.Sort
+    val Sort: ImageVector = Icons.AutoMirrored.Rounded.Sort
     val History: ImageVector = Icons.Rounded.History
     val Ai: ImageVector = Icons.Rounded.AutoAwesome
     val Settings: ImageVector = Icons.Rounded.Settings
     val Refresh: ImageVector = Icons.Rounded.Refresh
     val Export: ImageVector = Icons.Rounded.FileDownload
     val Close: ImageVector = Icons.Rounded.Close
-    val Back: ImageVector = Icons.Rounded.ArrowBack
+    val Back: ImageVector = Icons.AutoMirrored.Rounded.ArrowBack
     val MoreVert: ImageVector = Icons.Rounded.MoreVert
     val Dropdown: ImageVector = Icons.Rounded.KeyboardArrowDown
     val Tune: ImageVector = Icons.Rounded.Tune

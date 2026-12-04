@@ -264,7 +264,8 @@ private fun InventoryOverviewContent(
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
-                    .widthIn(max = tokens.adaptive.maxSingleColumnContentWidth),
+                    .widthIn(max = tokens.adaptive.maxSingleColumnContentWidth)
+                    .testTag("inventory_lazy_column"),
                 contentPadding = PaddingValues(
                     horizontal = tokens.spacing.screenHorizontal,
                     vertical = tokens.spacing.space4

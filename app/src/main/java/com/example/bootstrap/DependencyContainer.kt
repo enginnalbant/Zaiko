@@ -232,8 +232,7 @@ class DependencyContainer(
 
     val startupCoordinator = StartupCoordinator(this)
 
-    lateinit var moduleRegistry: ModuleRegistry
-        private set
+    val moduleRegistry: ModuleRegistry
 
     val coreController: ApplicationCoreController = ApplicationCoreController(
         serviceEngine = serviceEngine,

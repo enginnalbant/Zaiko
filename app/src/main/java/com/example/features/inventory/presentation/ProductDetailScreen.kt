@@ -84,7 +84,8 @@ fun ProductDetailScreen(
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
-                    .widthIn(max = tokens.adaptive.maxSingleColumnContentWidth),
+                    .widthIn(max = tokens.adaptive.maxSingleColumnContentWidth)
+                    .testTag("product_detail_lazy_column"),
                 contentPadding = PaddingValues(
                     horizontal = tokens.spacing.screenHorizontal,
                     vertical = tokens.spacing.space4
