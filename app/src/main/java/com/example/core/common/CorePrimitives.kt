@@ -139,11 +139,11 @@ data class InfrastructureVersions(
 
 class VersionManager(
     val versions: InfrastructureVersions = InfrastructureVersions(
-        appVersionName = "2.0.0-core",
-        appVersionCode = 2,
-        architectureVersion = "2.0.0",
+        appVersionName = "3.0.0-inventory-stage1",
+        appVersionCode = 3,
+        architectureVersion = "3.0.0",
         configSchemaVersion = 2,
-        databaseSchemaVersion = 2,
+        databaseSchemaVersion = 3,
         backupFormatVersion = 1,
         aiContractVersion = "2.0.0"
     )

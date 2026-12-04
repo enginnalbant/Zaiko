@@ -10,6 +10,7 @@
 |---|---|---|---|
 | v1 | Phase 1 | `schema_metadata`, `diagnostic_event`, `backup_record`, `optimization_audit` | Initial schema |
 | v2 | Phase 2 | `event_outbox` (Core persistent event outbox with status/timestamp & eventType indices) | `MigrationRegistry.MIGRATION_1_2` |
+| v3 | Phase 4 / Inventory Stage 1 | `part_category`, `unit_of_measure`, `stock_location`, `supplier`, `part`, `stock_item`, `stock_balance`, `stock_movement`, `supplier_part`, `part_attribute` | `MigrationRegistry.MIGRATION_2_3` |
 
 ## 3. Pre-Migration Safety
 - Operational data backups use `BackupCoordinator` (WAL checkpoint + portable PBKDF2/AES-256-GCM + SHA-256) prior to schema upgrades when user data is present.

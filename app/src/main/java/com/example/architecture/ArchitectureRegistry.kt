@@ -7,6 +7,7 @@ import com.example.core.configuration.ConfigurationManager
 import com.example.core.contracts.ModuleContract
 import com.example.core.database.MigrationRegistry
 import com.example.core.database.ZaikoFoundationDatabase
+import com.example.core.modules.ModuleRegistry
 import com.example.core.security.SecurityEngine
 import com.example.core.services.ServiceEngine
 import com.example.localization.TurkishLocalization
@@ -77,7 +78,7 @@ object DependencyRegistry {
 }
 
 /**
- * Runtime Architecture Manifest builder & Phase 2 Core Optimization boundary validator.
+ * Runtime Architecture Manifest builder & Clean Architecture boundary validator.
  */
 class ArchitectureValidator(
     private val serviceRegistry: ServiceRegistry,
@@ -85,17 +86,19 @@ class ArchitectureValidator(
     private val migrationRegistry: MigrationRegistry,
     private val securityEngine: SecurityEngine,
     private val configurationManager: ConfigurationManager,
-    private val serviceEngine: ServiceEngine? = null
+    private val serviceEngine: ServiceEngine? = null,
+    private val moduleRegistry: ModuleRegistry? = null
 ) {
     fun buildManifest(): ArchitectureManifest = ArchitectureManifest(
         appName = "Zaiko",
         architectureVersion = versionManager.versions.architectureVersion,
-        phaseCode = "PHASE_2_CORE_OPTIMIZATION",
+        phaseCode = CURRENT_PHASE_CODE,
         coreServices = serviceRegistry.registeredIds.value.sorted(),
         infrastructureEngines = listOf(
             "ApplicationCoreController",
             "AdaptiveResourceEngine",
             "ServiceManagementEngine",
+            "ModuleRegistryEngine",
             "ConfigurationEngine",
             "EventOutboxEngine",
             "PerformanceDiagnosticsEngine",
@@ -106,18 +109,18 @@ class ArchitectureValidator(
             "PortableBackupEngine",
             "DualAiRuntimeContracts"
         ),
-        allowedDatabaseTables = ZaikoFoundationDatabase.ALLOWED_CORE_TABLES,
+        allowedDatabaseTables = ZaikoFoundationDatabase.ALLOWED_ALL_REGISTERED_TABLES,
         databaseSchemaVersion = ZaikoFoundationDatabase.CURRENT_SCHEMA_VERSION,
-        designSystemMode = "MATERIAL_3_NATIVE_TOKENS_NO_LIQUID_GLASS",
+        designSystemMode = "PRECISION_COMMERCE_M3_NO_LIQUID_GLASS",
         primaryLocale = TurkishLocalization.primaryLocale.toLanguageTag(),
         reservedFutureFeatureSlots = listOf(
             "RESERVED_DASHBOARD_MODULE",
-            "RESERVED_INVENTORY_MODULE",
+            "RESERVED_PROCUREMENT_MODULE",
             "RESERVED_SUPPLIER_MODULE",
-            "RESERVED_PURCHASING_MODULE",
+            "RESERVED_ANALYTICS_MODULE",
             "RESERVED_REPORTING_MODULE"
         ),
-        registeredBusinessModules = emptyList(),
+        registeredBusinessModules = moduleRegistry?.registeredContracts().orEmpty(),
         dependencyRules = DependencyRegistry.rules
     )
 
@@ -128,20 +131,24 @@ class ArchitectureValidator(
         val requiredServicesRegistered = serviceEngine == null ||
             ServiceEngine.REQUIRED_CORE_SERVICES.all { serviceEngine.isRegistered(it) }
         val allTenConfigDomainsCovered = configurationManager.coveredDomains().containsAll(ConfigDomain.entries)
+        val moduleDepsValid = manifest.registeredBusinessModules.all { module ->
+            module.moduleId.isNotBlank() &&
+                module.declaredDependencies.all { dep ->
+                    !dep.startsWith("core.service.") || serviceEngine == null || serviceEngine.isRegistered(dep)
+                }
+        }
 
         val checks = listOf(
             ArchitectureCheckItem(
-                checkId = "CHECK_NO_BUSINESS_TABLES",
-                passed = manifest.allowedDatabaseTables.none {
-                    it.contains("stock") || it.contains("inventory") || it.contains("supplier") || it.contains("purchase")
-                },
-                detailCode = "TABLES_${manifest.allowedDatabaseTables.size}_CORE_ONLY"
+                checkId = "CHECK_REGISTERED_SCHEMA_TABLES",
+                passed = manifest.allowedDatabaseTables.containsAll(ZaikoFoundationDatabase.ALLOWED_CORE_TABLES) &&
+                    manifest.allowedDatabaseTables.containsAll(ZaikoFoundationDatabase.ALLOWED_INVENTORY_TABLES),
+                detailCode = "TABLES_${manifest.allowedDatabaseTables.size}_VALIDATED"
             ),
             ArchitectureCheckItem(
-                checkId = "CHECK_NO_PREMATURE_FEATURE_MODULES",
-                passed = manifest.registeredBusinessModules.isEmpty() &&
-                    configurationManager.getBoolean(ConfigurationManager.KEY_FEATURE_MODULES_LOCKED),
-                detailCode = "RESERVED_SLOTS_${manifest.reservedFutureFeatureSlots.size}"
+                checkId = "CHECK_MODULE_REGISTRY_CONTRACTS",
+                passed = moduleDepsValid,
+                detailCode = "MODULES_${manifest.registeredBusinessModules.size}_RESERVED_${manifest.reservedFutureFeatureSlots.size}"
             ),
             ArchitectureCheckItem(
                 checkId = "CHECK_NON_DESTRUCTIVE_MIGRATIONS",
@@ -186,5 +193,9 @@ class ArchitectureValidator(
             checks = checks,
             manifest = manifest
         )
+    }
+
+    companion object {
+        const val CURRENT_PHASE_CODE = "PHASE_3_4_INVENTORY_STAGE_1"
     }
 }

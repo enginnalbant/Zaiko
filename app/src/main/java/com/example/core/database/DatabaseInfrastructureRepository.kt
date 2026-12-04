@@ -88,7 +88,234 @@ class MigrationRegistry(
             }
         }
 
-        fun defaultMigrations(): List<Migration> = listOf(MIGRATION_1_2)
+        /**
+         * Non-destructive Phase 4 schema migration adding the Inventory & Supplier relational foundation.
+         */
+        val MIGRATION_2_3: Migration = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `part_category` (
+                        `id` TEXT NOT NULL,
+                        `parentCategoryId` TEXT,
+                        `code` TEXT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `description` TEXT NOT NULL,
+                        `isActive` INTEGER NOT NULL,
+                        `createdAtMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_part_category_code` ON `part_category` (`code`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_part_category_parentCategoryId` ON `part_category` (`parentCategoryId`)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `unit_of_measure` (
+                        `id` TEXT NOT NULL,
+                        `code` TEXT NOT NULL,
+                        `nameTr` TEXT NOT NULL,
+                        `symbol` TEXT NOT NULL,
+                        `allowsDecimal` INTEGER NOT NULL,
+                        `createdAtMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_unit_of_measure_code` ON `unit_of_measure` (`code`)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `stock_location` (
+                        `id` TEXT NOT NULL,
+                        `parentLocationId` TEXT,
+                        `locationCode` TEXT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `description` TEXT NOT NULL,
+                        `isActive` INTEGER NOT NULL,
+                        `createdAtMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_stock_location_locationCode` ON `stock_location` (`locationCode`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_stock_location_parentLocationId` ON `stock_location` (`parentLocationId`)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `supplier` (
+                        `id` TEXT NOT NULL,
+                        `supplierCode` TEXT NOT NULL,
+                        `companyName` TEXT NOT NULL,
+                        `contactName` TEXT NOT NULL,
+                        `phone` TEXT NOT NULL,
+                        `email` TEXT NOT NULL,
+                        `defaultCurrency` TEXT NOT NULL,
+                        `leadTimeDays` INTEGER NOT NULL,
+                        `isActive` INTEGER NOT NULL,
+                        `createdAtMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_supplier_supplierCode` ON `supplier` (`supplierCode`)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `part` (
+                        `id` TEXT NOT NULL,
+                        `sku` TEXT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `normalizedSearchText` TEXT NOT NULL,
+                        `description` TEXT NOT NULL,
+                        `categoryId` TEXT,
+                        `unitId` TEXT NOT NULL,
+                        `primaryBarcode` TEXT,
+                        `manufacturer` TEXT NOT NULL,
+                        `manufacturerCode` TEXT NOT NULL,
+                        `minimumStockMilli` INTEGER NOT NULL,
+                        `maximumStockMilli` INTEGER NOT NULL,
+                        `reorderPointMilli` INTEGER NOT NULL,
+                        `targetStockMilli` INTEGER NOT NULL,
+                        `referenceUnitCostMinor` INTEGER,
+                        `currencyCode` TEXT NOT NULL,
+                        `isActive` INTEGER NOT NULL,
+                        `isArchived` INTEGER NOT NULL,
+                        `createdAtMs` INTEGER NOT NULL,
+                        `updatedAtMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`),
+                        FOREIGN KEY(`categoryId`) REFERENCES `part_category`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL,
+                        FOREIGN KEY(`unitId`) REFERENCES `unit_of_measure`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_part_sku` ON `part` (`sku`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_part_primaryBarcode` ON `part` (`primaryBarcode`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_part_categoryId` ON `part` (`categoryId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_part_unitId` ON `part` (`unitId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_part_normalizedSearchText` ON `part` (`normalizedSearchText`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_part_isActive` ON `part` (`isActive`)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `stock_item` (
+                        `id` TEXT NOT NULL,
+                        `partId` TEXT NOT NULL,
+                        `locationId` TEXT NOT NULL,
+                        `supplierId` TEXT,
+                        `quantityOnHandMilli` INTEGER NOT NULL,
+                        `quantityReservedMilli` INTEGER NOT NULL,
+                        `status` TEXT NOT NULL,
+                        `unitCostMinor` INTEGER,
+                        `currencyCode` TEXT NOT NULL,
+                        `receivedAtMs` INTEGER NOT NULL,
+                        `updatedAtMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`),
+                        FOREIGN KEY(`partId`) REFERENCES `part`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT,
+                        FOREIGN KEY(`locationId`) REFERENCES `stock_location`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_stock_item_partId` ON `stock_item` (`partId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_stock_item_locationId` ON `stock_item` (`locationId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_stock_item_supplierId` ON `stock_item` (`supplierId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_stock_item_status` ON `stock_item` (`status`)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `stock_balance` (
+                        `id` TEXT NOT NULL,
+                        `partId` TEXT NOT NULL,
+                        `locationId` TEXT NOT NULL,
+                        `onHandMilli` INTEGER NOT NULL,
+                        `reservedMilli` INTEGER NOT NULL,
+                        `availableMilli` INTEGER NOT NULL,
+                        `incomingMilli` INTEGER NOT NULL,
+                        `lastMovementAtMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`),
+                        FOREIGN KEY(`partId`) REFERENCES `part`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT,
+                        FOREIGN KEY(`locationId`) REFERENCES `stock_location`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_stock_balance_partId_locationId` ON `stock_balance` (`partId`, `locationId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_stock_balance_locationId` ON `stock_balance` (`locationId`)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `stock_movement` (
+                        `id` TEXT NOT NULL,
+                        `partId` TEXT NOT NULL,
+                        `stockItemId` TEXT,
+                        `movementType` TEXT NOT NULL,
+                        `quantityMilli` INTEGER NOT NULL,
+                        `sourceLocationId` TEXT,
+                        `destinationLocationId` TEXT,
+                        `unitCostMinor` INTEGER,
+                        `currencyCode` TEXT NOT NULL,
+                        `referenceId` TEXT,
+                        `referenceType` TEXT,
+                        `reason` TEXT NOT NULL,
+                        `createdBy` TEXT NOT NULL,
+                        `idempotencyKey` TEXT NOT NULL,
+                        `createdAtMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`),
+                        FOREIGN KEY(`partId`) REFERENCES `part`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_stock_movement_partId_createdAtMs` ON `stock_movement` (`partId`, `createdAtMs`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_stock_movement_stockItemId_createdAtMs` ON `stock_movement` (`stockItemId`, `createdAtMs`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_stock_movement_movementType` ON `stock_movement` (`movementType`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_stock_movement_referenceId_referenceType` ON `stock_movement` (`referenceId`, `referenceType`)")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_stock_movement_idempotencyKey` ON `stock_movement` (`idempotencyKey`)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `supplier_part` (
+                        `id` TEXT NOT NULL,
+                        `partId` TEXT NOT NULL,
+                        `supplierId` TEXT NOT NULL,
+                        `supplierSku` TEXT NOT NULL,
+                        `minimumOrderQtyMilli` INTEGER NOT NULL,
+                        `packSizeMilli` INTEGER NOT NULL,
+                        `leadTimeDays` INTEGER NOT NULL,
+                        `lastPurchasePriceMinor` INTEGER,
+                        `currencyCode` TEXT NOT NULL,
+                        `isPreferred` INTEGER NOT NULL,
+                        `updatedAtMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`),
+                        FOREIGN KEY(`partId`) REFERENCES `part`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE,
+                        FOREIGN KEY(`supplierId`) REFERENCES `supplier`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_supplier_part_supplierId_partId` ON `supplier_part` (`supplierId`, `partId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_supplier_part_partId` ON `supplier_part` (`partId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_supplier_part_supplierSku` ON `supplier_part` (`supplierSku`)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `part_attribute` (
+                        `id` TEXT NOT NULL,
+                        `partId` TEXT NOT NULL,
+                        `attributeKey` TEXT NOT NULL,
+                        `labelTr` TEXT NOT NULL,
+                        `dataType` TEXT NOT NULL,
+                        `valueText` TEXT NOT NULL,
+                        `unit` TEXT NOT NULL,
+                        `updatedAtMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`),
+                        FOREIGN KEY(`partId`) REFERENCES `part`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_part_attribute_partId_attributeKey` ON `part_attribute` (`partId`, `attributeKey`)")
+            }
+        }
+
+        fun defaultMigrations(): List<Migration> = listOf(MIGRATION_1_2, MIGRATION_2_3)
 
         fun withDefaultMigrations(): MigrationRegistry = MigrationRegistry(defaultMigrations())
     }

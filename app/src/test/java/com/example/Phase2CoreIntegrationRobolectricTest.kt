@@ -88,10 +88,10 @@ class Phase2CoreIntegrationRobolectricTest {
         assertTrue(gatewayRes is AppResult.Success)
         assertFalse((gatewayRes as AppResult.Success).value.executedOnLlm)
 
-        // Architecture validator passes all Phase 2 rules
+        // Architecture validator passes all registered rules
         val archReport = container.architectureValidator.validate()
-        assertTrue("Expected all Phase 2 architecture checks to pass: ${archReport.checks}", archReport.allPassed)
-        assertEquals("PHASE_2_CORE_OPTIMIZATION", archReport.manifest.phaseCode)
+        assertTrue("Expected all architecture checks to pass: ${archReport.checks}", archReport.allPassed)
+        assertEquals(com.example.architecture.ArchitectureValidator.CURRENT_PHASE_CODE, archReport.manifest.phaseCode)
         assertEquals(ZaikoFoundationDatabase.CURRENT_SCHEMA_VERSION, archReport.manifest.databaseSchemaVersion)
     }
 

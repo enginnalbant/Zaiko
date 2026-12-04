@@ -62,7 +62,8 @@ class ApplicationCoreController(
     private val diagnosticsManager: DiagnosticsManager,
     private val errorManager: ErrorManager,
     private val eventDispatcher: EventDispatcher,
-    private val bootstrapExecutor: suspend () -> BootstrapState
+    private val bootstrapExecutor: suspend () -> BootstrapState,
+    private val onCoreReady: (suspend () -> Unit)? = null
 ) {
     private val lifecycleMutex = Mutex()
 
@@ -179,6 +180,7 @@ class ApplicationCoreController(
         )
         publishStateTransition(finalState, if (degraded.isEmpty()) "CORE_READY" else "CORE_READY_DEGRADED")
         _readiness.value = snapshot
+        onCoreReady?.invoke()
         snapshot
     }
 

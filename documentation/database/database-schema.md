@@ -1,23 +1,23 @@
-# Zaiko Database Schema (Phase 2 Core Infrastructure)
+# Zaiko Database Schema (v3 — Core + Inventory Foundation)
 
-## 1. Current Schema Version: `v2`
-Database name: `zaiko_foundation.db` (Room + SQLite, offline-first, non-destructive migrations only).
+## 1. Current Schema Version: `v3`
+Database name: `zaiko_foundation.db` (single shared transactional Room + SQLite database, offline-first, strictly non-destructive migrations).
 
-> **Phase Scope Note**: Business feature tables (Inventory, Procurement, Suppliers, Analytics projections) are intentionally excluded in Phase 2 and will be introduced in Phase 4 via versioned migrations.
+## 2. Core Infrastructure Tables (v1–v2)
+- `schema_metadata`: Schema version, architecture version, last SQLite integrity check.
+- `diagnostic_event`: Bounded sanitized diagnostics log.
+- `backup_record`: Portable encrypted backup archive ledger.
+- `optimization_audit`: Policy-governed optimization and rollback audit trail.
+- `event_outbox` (v2): Durable outbox for important operational and core events.
 
-## 2. Core Infrastructure Tables
-
-### `schema_metadata` (v1+)
-Tracks current schema version, architecture version, and last SQLite `PRAGMA quick_check` status/timestamp.
-
-### `diagnostic_event` (v1+)
-Bounded operational diagnostic log (`category`, `severity`, `eventCode`, `component`, `metricValue`, `durationMs`, `sanitizedSummary`, `occurredAtMs`). Pruned to retain the latest 200 entries.
-
-### `backup_record` (v1+)
-Ledger of portable encrypted backups (`archiveId`, `formatVersion`, `schemaVersion`, `filePath`, `sizeBytes`, `sha256Hex`, `encrypted`, `verificationStatus`, `createdAtMs`).
-
-### `optimization_audit` (v1+)
-Audit trail of AI/Supervisor configuration optimization proposals, PolicyEngine verdicts, applied changes, and rollbacks.
-
-### `event_outbox` (v2 — added via `MigrationRegistry.MIGRATION_1_2`)
-Durable persistent outbox for important core and operational events (`eventId`, `eventType`, `sourceComponent`, `entityId`, `payloadVersion`, `correlationId`, `payloadJson`, `status`, `occurredAtMs`, `processedAtMs`). Indexed on `(status, occurredAtMs)` and `(eventType)`.
+## 3. Inventory & Supplier Foundation Tables (v3 via `MIGRATION_2_3`)
+- `part_category`: Hierarchical product categories (`parentCategoryId`, unique `code`).
+- `unit_of_measure`: Units of measurement (`ADET`, `KUTU`, `PAKET`, `KG`, `M`, `allowsDecimal`).
+- `stock_location`: Hierarchical warehouse locations (`parentLocationId`, unique `locationCode`).
+- `supplier`: Supplier directory (`supplierCode`, currency, default lead time).
+- `part`: Product catalog definitions (`sku` UNIQUE, `primaryBarcode`, `normalizedSearchText`, fixed-point milli-unit thresholds, integer minor-unit reference cost + ISO currency).
+- `stock_item`: Physical stock records separated from product definitions (`partId`, `locationId`, `quantityOnHandMilli`, `quantityReservedMilli`, `status`).
+- `stock_balance`: Transactional summary projection (`(partId, locationId)` UNIQUE) reconstructible from `stock_movement`.
+- `stock_movement`: **Immutable append-only movement ledger** (`OPENING_BALANCE`, `STOCK_RECEIVED`, `STOCK_ISSUED`, `STOCK_ADJUSTMENT_IN/OUT`, `STOCK_TRANSFER_OUT/IN`, `STOCK_RESERVED/RELEASED/RETURNED`) with UNIQUE `idempotencyKey`.
+- `supplier_part`: Many-to-many product-supplier pricing, MOQ, pack size, and lead times.
+- `part_attribute`: Flexible typed product specifications without bloating `part`.

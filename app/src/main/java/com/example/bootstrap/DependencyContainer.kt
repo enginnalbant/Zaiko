@@ -39,6 +39,7 @@ import com.example.core.diagnostics.DiagnosticsManager
 import com.example.core.events.EventDispatcher
 import com.example.core.events.EventOutboxStore
 import com.example.core.lifecycle.LifecycleManager
+import com.example.core.modules.ModuleRegistry
 import com.example.core.policy.PolicyEngine
 import com.example.core.resources.AdaptiveResourceManager
 import com.example.core.security.SecurityEngine
@@ -63,11 +64,22 @@ import com.example.core.services.PermissionService
 import com.example.core.services.SearchService
 import com.example.core.services.ServiceEngine
 import com.example.core.services.ValidationService
+import com.example.features.inventory.data.InventoryRepository
+import com.example.features.inventory.domain.CreateProductWithOpeningStockUseCase
+import com.example.features.inventory.domain.ExecuteStockAdjustmentUseCase
+import com.example.features.inventory.domain.ExecuteStockInUseCase
+import com.example.features.inventory.domain.ExecuteStockOutUseCase
+import com.example.features.inventory.domain.ExecuteStockTransferUseCase
+import com.example.features.inventory.domain.ObserveInventoryOverviewUseCase
+import com.example.features.inventory.domain.ObserveProductDetailUseCase
+import com.example.features.inventory.domain.QuickActionRegistry
+import com.example.features.inventory.domain.VerifyStockLedgerIntegrityUseCase
+import com.example.features.inventory.integration.InventoryModule
 
 /**
- * Deterministic Constructor-Injected Dependency Container (Phase 2 Core Optimization).
- * Wires all standardized Core Engines, all 10 Shared Services in ServiceEngine, and the
- * ApplicationCoreController without runtime reflection.
+ * Deterministic Constructor-Injected Dependency Container.
+ * Wires all Core Engines, all 10 Shared Services in ServiceEngine, Phase 3 ModuleRegistry,
+ * Phase 4 Inventory Repository/Use Cases, and ApplicationCoreController without runtime reflection.
  */
 class DependencyContainer(
     val appContext: Context,
@@ -193,16 +205,72 @@ class DependencyContainer(
         diagnosticsManager = diagnosticsManager
     )
 
+    // Phase 4 Inventory Module (Data, Domain, Use Cases, Integration)
+    val inventoryRepository = InventoryRepository(
+        database = database,
+        queryMonitor = queryMonitor,
+        validationService = validationService,
+        searchService = searchService,
+        notificationService = notificationService,
+        eventDispatcher = eventDispatcher,
+        errorManager = errorManager
+    )
+    val quickActionRegistry = QuickActionRegistry(permissionService = permissionService)
+    val inventoryModule = InventoryModule(
+        repository = inventoryRepository,
+        searchService = searchService
+    )
+
+    val observeInventoryOverviewUseCase = ObserveInventoryOverviewUseCase(inventoryRepository)
+    val observeProductDetailUseCase = ObserveProductDetailUseCase(inventoryRepository)
+    val createProductWithOpeningStockUseCase = CreateProductWithOpeningStockUseCase(inventoryRepository)
+    val executeStockInUseCase = ExecuteStockInUseCase(inventoryRepository)
+    val executeStockOutUseCase = ExecuteStockOutUseCase(inventoryRepository)
+    val executeStockAdjustmentUseCase = ExecuteStockAdjustmentUseCase(inventoryRepository)
+    val executeStockTransferUseCase = ExecuteStockTransferUseCase(inventoryRepository)
+    val verifyStockLedgerIntegrityUseCase = VerifyStockLedgerIntegrityUseCase(inventoryRepository)
+
+    val startupCoordinator = StartupCoordinator(this)
+
+    lateinit var moduleRegistry: ModuleRegistry
+        private set
+
+    val coreController: ApplicationCoreController = ApplicationCoreController(
+        serviceEngine = serviceEngine,
+        resourceEngine = adaptiveResourceManager,
+        configurationManager = configurationManager,
+        backgroundTaskEngine = backgroundTaskEngine,
+        aiRuntimeManager = aiRuntimeManager,
+        lifecycleManager = lifecycleManager,
+        diagnosticsManager = diagnosticsManager,
+        errorManager = errorManager,
+        eventDispatcher = eventDispatcher,
+        bootstrapExecutor = { startupCoordinator.bootstrap() },
+        onCoreReady = { moduleRegistry.initializeAll() }
+    )
+
+    init {
+        moduleRegistry = ModuleRegistry(
+            serviceEngine = serviceEngine,
+            lifecycleManager = lifecycleManager,
+            errorManager = errorManager,
+            eventDispatcher = eventDispatcher,
+            coreReadinessCheck = { requesterId -> coreController.requireReady(requesterId) }
+        )
+        moduleRegistry.register(inventoryModule)
+    }
+
     val architectureValidator = ArchitectureValidator(
         serviceRegistry = serviceRegistry,
         versionManager = versionManager,
         migrationRegistry = migrationRegistry,
         securityEngine = securityEngine,
         configurationManager = configurationManager,
-        serviceEngine = serviceEngine
+        serviceEngine = serviceEngine,
+        moduleRegistry = moduleRegistry
     )
 
-    // Layer 3 Use Cases
+    // Core Infrastructure Use Cases
     val runHealthCheckUseCase = RunHealthCheckUseCase(dbRepository, backgroundTaskRegistry)
     val runEncryptedBackupUseCase = RunEncryptedBackupUseCase(
         backupCoordinator = backupCoordinator,
@@ -223,21 +291,6 @@ class DependencyContainer(
     val rollbackConfigurationUseCase = RollbackConfigurationUseCase(configurationManager)
     val validateArchitectureUseCase = ValidateArchitectureUseCase(architectureValidator)
 
-    val startupCoordinator = StartupCoordinator(this)
-
-    val coreController = ApplicationCoreController(
-        serviceEngine = serviceEngine,
-        resourceEngine = adaptiveResourceManager,
-        configurationManager = configurationManager,
-        backgroundTaskEngine = backgroundTaskEngine,
-        aiRuntimeManager = aiRuntimeManager,
-        lifecycleManager = lifecycleManager,
-        diagnosticsManager = diagnosticsManager,
-        errorManager = errorManager,
-        eventDispatcher = eventDispatcher,
-        bootstrapExecutor = { startupCoordinator.bootstrap() }
-    )
-
     fun registerAllCoreServices() {
         // Register all 10 standardized managed services in ServiceEngine
         serviceEngine.register(databaseService)
@@ -251,7 +304,7 @@ class DependencyContainer(
         serviceEngine.register(permissionService)
         serviceEngine.register(aiGatewayService)
 
-        // Retain Phase 1 core engine registrations in ServiceRegistry for backward compatibility
+        // Retain core engine registrations in ServiceRegistry
         serviceRegistry.register("version_manager", versionManager)
         serviceRegistry.register("error_manager", errorManager)
         serviceRegistry.register("event_dispatcher", eventDispatcher)
@@ -271,6 +324,7 @@ class DependencyContainer(
         serviceRegistry.register("background_registry", backgroundTaskRegistry)
         serviceRegistry.register("background_task_engine", backgroundTaskEngine)
         serviceRegistry.register("service_engine", serviceEngine)
+        serviceRegistry.register("module_registry", moduleRegistry)
     }
 
     fun closeForTests() {

@@ -264,6 +264,44 @@ sealed interface CoreEvent : DomainEvent {
             )
         )
     }
+
+    data class ModuleLifecycleChanged(
+        val moduleId: String,
+        val previousState: String,
+        val newState: String,
+        val detailCode: String,
+        override val eventId: String = UUID.randomUUID().toString(),
+        override val entityId: String? = moduleId,
+        override val payloadVersion: Int = 1,
+        override val correlationId: String? = null,
+        override val requiresPersistence: Boolean = true,
+        override val occurredAtMs: Long = System.currentTimeMillis()
+    ) : CoreEvent {
+        override val eventType: String = "MODULE_LIFECYCLE_CHANGED"
+        override val sourceComponent: String = "ModuleLifecycleManager"
+        override fun toPayloadJson(): String = CoreJson.encodeObject(
+            linkedMapOf(
+                "moduleId" to moduleId,
+                "previousState" to previousState,
+                "newState" to newState,
+                "detailCode" to detailCode
+            )
+        )
+    }
+
+    data class OperationalDomainEvent(
+        override val eventType: String,
+        override val sourceComponent: String,
+        override val entityId: String?,
+        val attributes: Map<String, Any?> = emptyMap(),
+        override val eventId: String = UUID.randomUUID().toString(),
+        override val payloadVersion: Int = 1,
+        override val correlationId: String? = null,
+        override val requiresPersistence: Boolean = true,
+        override val occurredAtMs: Long = System.currentTimeMillis()
+    ) : CoreEvent {
+        override fun toPayloadJson(): String = CoreJson.encodeObject(attributes)
+    }
 }
 
 data class EventOutboxRecord(

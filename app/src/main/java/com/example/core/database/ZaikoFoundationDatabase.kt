@@ -159,22 +159,29 @@ interface FoundationDao {
         DiagnosticEventEntity::class,
         BackupRecordEntity::class,
         OptimizationAuditEntity::class,
-        EventOutboxEntity::class
+        EventOutboxEntity::class,
+        PartCategoryEntity::class,
+        UnitOfMeasureEntity::class,
+        StockLocationEntity::class,
+        SupplierEntity::class,
+        PartEntity::class,
+        StockItemEntity::class,
+        StockBalanceEntity::class,
+        StockMovementEntity::class,
+        SupplierPartEntity::class,
+        PartAttributeEntity::class
     ],
     version = ZaikoFoundationDatabase.CURRENT_SCHEMA_VERSION,
     exportSchema = false
 )
 abstract class ZaikoFoundationDatabase : RoomDatabase() {
     abstract fun foundationDao(): FoundationDao
+    abstract fun inventoryDao(): InventoryDao
 
     companion object {
         const val DATABASE_NAME = "zaiko_foundation.db"
-        const val CURRENT_SCHEMA_VERSION = 2
+        const val CURRENT_SCHEMA_VERSION = 3
 
-        /**
-         * Explicit infrastructure table allow-list validated by ArchitectureValidator
-         * to guarantee zero premature business tables exist in Phases 1-2.
-         */
         val ALLOWED_PHASE1_TABLES = setOf(
             "schema_metadata",
             "diagnostic_event",
@@ -183,5 +190,20 @@ abstract class ZaikoFoundationDatabase : RoomDatabase() {
         )
 
         val ALLOWED_CORE_TABLES = ALLOWED_PHASE1_TABLES + "event_outbox"
+
+        val ALLOWED_INVENTORY_TABLES = setOf(
+            "part_category",
+            "unit_of_measure",
+            "stock_location",
+            "supplier",
+            "part",
+            "stock_item",
+            "stock_balance",
+            "stock_movement",
+            "supplier_part",
+            "part_attribute"
+        )
+
+        val ALLOWED_ALL_REGISTERED_TABLES = ALLOWED_CORE_TABLES + ALLOWED_INVENTORY_TABLES
     }
 }
