@@ -12,7 +12,22 @@ import {
   TypographyTreeEngine,
   translateNaturalLanguageStockQuery
 } from '@zaiko/domain-core';
-import './styles/precision-commerce.css';
+import './liquid-glass/liquid-glass.css';
+import {
+  DEFAULT_LIQUID_GLASS_CONFIG,
+  GlassActivityRings,
+  GlassAurora,
+  GlassEffectsRuntime,
+  GlassFloatingDock,
+  GlassIconButton,
+  LiquidGLProvider,
+  LiquidGlassStudioPanel,
+  LiquidGlassSurface,
+  ZAIKO_GLASS_MATERIALS,
+  ZAIKO_GLASS_PALETTES,
+  resolveLiquidGlassTheme,
+  type LiquidGlassThemeConfig
+} from './liquid-glass';
 import { ZaikoSvgIcons } from './components/ZaikoIcons';
 import {
   ZaikoAnimatedNumber,
@@ -59,7 +74,7 @@ const NAV_ITEMS: Array<{ id: NavRouteId; labelTr: string; shortTr: string; icon:
   { id: 'ai', labelTr: 'Zaiko AI Asistanı', shortTr: 'Zaiko AI', icon: ZaikoSvgIcons.AiSpark },
   { id: 'sync', labelTr: 'Senkronizasyon & Cihaz', shortTr: 'Eşitleme', icon: ZaikoSvgIcons.SyncHub },
   { id: 'graph', labelTr: 'Veritabanı & Çift Graf', shortTr: 'Çift Graf', icon: ZaikoSvgIcons.DualGraph },
-  { id: 'studio', labelTr: 'DCI-P3 • OLED • Font & FPS', shortTr: 'Görünüm', icon: ZaikoSvgIcons.DisplayStudio }
+  { id: 'studio', labelTr: 'Liquid Glass • liquidGL Stüdyo', shortTr: 'Stüdyo', icon: ZaikoSvgIcons.DisplayStudio }
 ];
 
 const SIMULATED_VIEWPORTS: Array<{ id: string; labelTr: string; width: number | null; height: number | null; pointer: 'coarse' | 'fine'; platform: 'ANDROID' | 'WEB' | 'WINDOWS' }> = [
@@ -80,10 +95,14 @@ export const ZaikoMultiPlatformWorkspace: React.FC<{
   const [activeRoute, setActiveRoute] = useState<NavRouteId>('dashboard');
   const [selectedPartId, setSelectedPartId] = useState<string>('part_hid_040');
 
+  // Liquid Glass (Glasscn 109-Primitive + liquidGL v3) Master State
+  const [glassConfig, setGlassConfig] = useState<LiquidGlassThemeConfig>(() => ({
+    ...DEFAULT_LIQUID_GLASS_CONFIG,
+    density: platformKind === 'WINDOWS' ? 'compact' : 'default'
+  }));
+
   // Display, Gamut, OLED, Font Tree, Motion & Viewport States
-  const [themeMode, setThemeMode] = useState<'light' | 'dark' | 'oled' | 'system'>(
-    platformKind === 'WINDOWS' ? 'dark' : 'oled'
-  );
+  const [themeMode, setThemeMode] = useState<'light' | 'dark' | 'oled' | 'system'>('dark');
   const [gamutMode, setGamutMode] = useState<'auto' | 'p3' | 'srgb'>('auto');
   const [highContrast, setHighContrast] = useState(false);
   const [oledGuard, setOledGuard] = useState(true);
