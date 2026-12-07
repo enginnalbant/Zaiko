@@ -276,5 +276,29 @@ export declare class RapidScanDeduplicator {
   shouldAccept(code: string, nowMs?: number): boolean;
 }
 
+// Inventory Expansion (Workstreams A-F)
+export declare const IMPORT_TEMPLATE_ID: string;
+export declare const IMPORT_TEMPLATE_VERSION: string;
+export declare const PRODUCT_CATALOG_SCHEMA: readonly any[];
+export declare const OPENING_STOCK_SCHEMA: readonly any[];
+export declare const REGISTERED_UNIT_CODES: readonly string[];
+export declare function normalizeTurkishHeader(raw: string): string;
+export declare function mapSourceHeadersToSchema(sourceHeaders?: string[], schema?: readonly any[]): any[];
+export declare function parseLocaleDecimalStrict(raw: any, locale?: string): any;
+export declare function parseImportDateStrict(raw: any): any;
+export declare function parseTurkishBoolean(raw: any, defaultValue?: boolean): any;
+export declare function validateTypedAttribute(definition: any, rawValue: any): any;
+export declare function validateProductDraft(draft?: any, opts?: any): any;
+export declare function validateOpeningStockRow(row?: any, opts?: any): any;
+export declare function resolveDuplicateCandidates(draft?: any, existingProducts?: any[], existingIdentifiers?: any[]): any;
+export declare function buildInternalZaikoQrPayload(opts: { entityId: string; entityType?: string; tenantHint?: string }): string;
+export declare function generateValidatedQrSvg(payloadString: string, sizePx?: number): string;
+export declare function generateValidatedBarcodeSvg(codeValue: string, widthPx?: number, heightPx?: number): string;
+export declare function createAiSuggestion(opts: any): any;
+export declare function generateProductDraftSuggestions(draft?: any, opts?: any): any[];
+export declare function scanDocumentForPromptInjection(rawText?: string): any;
+export declare function extractOcrDocumentCandidates(opts: any): any;
+export declare function translateNaturalLanguageStockQuery(queryTr?: string): any;
+
 export { ZAIKO_MASTER_TOKENS } from '../../design-tokens/generated/zaiko-tokens.ts';
 

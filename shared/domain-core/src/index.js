@@ -7,4 +7,6 @@ export * from './systems-11-21/calc-engine.js';
 export * from './systems-11-21/finance-accounting-engine.js';
 export * from './systems-11-21/inventory-procurement-barcode-engine.js';
 export * from './systems-11-21/productivity-engines.js';
+export * from './inventory-expansion/product-schema-and-validation.js';
+export * from './inventory-expansion/ocr-and-ai-contracts.js';
 export { ZAIKO_MASTER_TOKENS } from '../../design-tokens/generated/zaiko-tokens.js';
