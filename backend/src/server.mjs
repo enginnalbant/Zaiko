@@ -2,9 +2,11 @@ import http from 'node:http';
 import { URL } from 'node:url';
 import { ZaikoCentralDualStore } from './dual-db-store.mjs';
 import { Systems11To21Service } from './systems-11-21-service.mjs';
+import { InventoryExpansionService } from './inventory-expansion-service.mjs';
 
 export function createZaikoServer({ store = new ZaikoCentralDualStore(), corsOrigin = '*' } = {}) {
   const systems = new Systems11To21Service(store);
+  const invExp = new InventoryExpansionService(store);
   const sseClients = new Set();
 
   const unsubscribe = store.onCommit((delta) => {
@@ -46,7 +48,7 @@ export function createZaikoServer({ store = new ZaikoCentralDualStore(), corsOri
     let total = 0;
     for await (const chunk of req) {
       total += chunk.length;
-      if (total > 2 * 1024 * 1024) throw new Error('PAYLOAD_TOO_LARGE');
+      if (total > 20 * 1024 * 1024) throw new Error('PAYLOAD_TOO_LARGE');
       chunks.push(chunk);
     }
     if (!chunks.length) return {};
@@ -403,6 +405,161 @@ export function createZaikoServer({ store = new ZaikoCentralDualStore(), corsOri
       if (req.method === 'POST' && pathname === '/v1/procurement/invoice-match') {
         const body = await readJsonBody(req);
         return sendJson(res, 200, systems.evaluateInvoiceMatch(body), correlationId);
+      }
+
+      // ==================== INVENTORY EXPANSION (WORKSTREAMS A–F) ====================
+      if (req.method === 'GET' && pathname === '/v1/inventory/import-templates') {
+        const fmt = parsedUrl.searchParams.get('format');
+        if (fmt === 'xlsx') {
+          const buf = invExp.generateTemplateXlsxBuffer();
+          res.writeHead(200, {
+            'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Content-Disposition': 'attachment; filename="Zaiko-Stok-Sablon-v1.0.xlsx"',
+            'Access-Control-Allow-Origin': corsOrigin
+          });
+          res.end(buf);
+          return;
+        }
+        return sendJson(res, 200, invExp.getImportTemplateMetadata(), correlationId);
+      }
+      if (req.method === 'POST' && pathname === '/v1/inventory/import-jobs') {
+        const body = await readJsonBody(req);
+        try {
+          return sendJson(res, 201, invExp.createImportJob(body), correlationId);
+        } catch (e) {
+          return sendJson(res, 400, { error: { code: e.code || 'IMPORT_PARSE_ERROR', message: e.message, correlationId } }, correlationId);
+        }
+      }
+      const impGet = /^\/v1\/inventory\/import-jobs\/([^/]+)$/.exec(pathname);
+      if (req.method === 'GET' && impGet) {
+        const job = invExp.getImportJob(decodeURIComponent(impGet[1]));
+        return sendJson(res, job ? 200 : 404, job || { error: 'IMPORT_JOB_NOT_FOUND' }, correlationId);
+      }
+      const impMap = /^\/v1\/inventory\/import-jobs\/([^/]+)\/mapping$/.exec(pathname);
+      if (req.method === 'POST' && impMap) {
+        const body = await readJsonBody(req);
+        return sendJson(res, 200, invExp.updateImportMapping(decodeURIComponent(impMap[1]), body), correlationId);
+      }
+      const impVal = /^\/v1\/inventory\/import-jobs\/([^/]+)\/validate$/.exec(pathname);
+      if (req.method === 'POST' && impVal) {
+        return sendJson(res, 200, invExp.validateImportJob(decodeURIComponent(impVal[1])), correlationId);
+      }
+      const impCommit = /^\/v1\/inventory\/import-jobs\/([^/]+)\/(commit|retry)$/.exec(pathname);
+      if (req.method === 'POST' && impCommit) {
+        const body = await readJsonBody(req);
+        return sendJson(res, 200, invExp.commitImportJob(decodeURIComponent(impCommit[1]), body), correlationId);
+      }
+      const impErrCsv = /^\/v1\/inventory\/import-jobs\/([^/]+)\/error-report\.csv$/.exec(pathname);
+      if (req.method === 'GET' && impErrCsv) {
+        const csv = invExp.exportImportErrorReportCsv(decodeURIComponent(impErrCsv[1]));
+        res.writeHead(200, {
+          'Content-Type': 'text/csv; charset=utf-8',
+          'Content-Disposition': 'attachment; filename="zaiko-import-hatalari.csv"',
+          'Access-Control-Allow-Origin': corsOrigin
+        });
+        res.end(csv || '');
+        return;
+      }
+
+      // Rich Products, Identifiers, Media, Attributes, Saved Views & NL Search
+      if (req.method === 'GET' && pathname === '/v1/inventory/attribute-definitions') {
+        return sendJson(res, 200, { definitions: invExp.listAttributeDefinitions() }, correlationId);
+      }
+      if (req.method === 'GET' && pathname === '/v1/products') {
+        const q = parsedUrl.searchParams.get('q') || '';
+        const statusFilter = parsedUrl.searchParams.get('status') || undefined;
+        const categoryCode = parsedUrl.searchParams.get('category') || undefined;
+        return sendJson(res, 200, invExp.queryStockItemsWithNl({ q, statusFilter, categoryCode }), correlationId);
+      }
+      if (req.method === 'POST' && pathname === '/v1/products') {
+        const body = await readJsonBody(req);
+        const out = invExp.createRichProduct(body, body.actorId);
+        return sendJson(res, out.httpStatus || 201, out, correlationId);
+      }
+      if (req.method === 'POST' && pathname === '/v1/products/bulk-metadata') {
+        const body = await readJsonBody(req);
+        return sendJson(res, 200, invExp.applyBulkMetadataUpdate(body), correlationId);
+      }
+      const prodGet = /^\/v1\/products\/([^/]+)$/.exec(pathname);
+      if (req.method === 'GET' && prodGet) {
+        const detail = invExp.getRichProductDetail(decodeURIComponent(prodGet[1]));
+        return sendJson(res, detail ? 200 : 404, detail || { error: 'PRODUCT_NOT_FOUND' }, correlationId);
+      }
+      if (req.method === 'PATCH' && prodGet) {
+        const body = await readJsonBody(req);
+        const out = invExp.patchProduct(decodeURIComponent(prodGet[1]), body, body.actorId);
+        return sendJson(res, out.httpStatus || 200, out, correlationId);
+      }
+      const prodQr = /^\/v1\/products\/([^/]+)\/qr\.svg$/.exec(pathname);
+      if (req.method === 'GET' && prodQr) {
+        const detail = invExp.getRichProductDetail(decodeURIComponent(prodQr[1]));
+        if (!detail) return sendJson(res, 404, { error: 'PRODUCT_NOT_FOUND' }, correlationId);
+        res.writeHead(200, { 'Content-Type': 'image/svg+xml; charset=utf-8', 'Access-Control-Allow-Origin': corsOrigin });
+        res.end(detail.qrSvg);
+        return;
+      }
+      const prodIdAdd = /^\/v1\/products\/([^/]+)\/identifiers$/.exec(pathname);
+      if (req.method === 'POST' && prodIdAdd) {
+        const body = await readJsonBody(req);
+        return sendJson(res, 201, invExp.addProductIdentifier(decodeURIComponent(prodIdAdd[1]), body), correlationId);
+      }
+      const prodMed = /^\/v1\/products\/([^/]+)\/media$/.exec(pathname);
+      if (req.method === 'POST' && prodMed) {
+        const body = await readJsonBody(req);
+        const out = invExp.uploadProductMedia(decodeURIComponent(prodMed[1]), body);
+        return sendJson(res, out.httpStatus || 201, out, correlationId);
+      }
+
+      if (req.method === 'GET' && pathname === '/v1/stock-items') {
+        const q = parsedUrl.searchParams.get('q') || '';
+        const statusFilter = parsedUrl.searchParams.get('status') || undefined;
+        const categoryCode = parsedUrl.searchParams.get('category') || undefined;
+        return sendJson(res, 200, invExp.queryStockItemsWithNl({ q, statusFilter, categoryCode }), correlationId);
+      }
+      if (req.method === 'GET' && pathname === '/v1/inventory/saved-views') {
+        return sendJson(res, 200, { views: invExp.listSavedViews() }, correlationId);
+      }
+      if (req.method === 'POST' && pathname === '/v1/inventory/saved-views') {
+        const body = await readJsonBody(req);
+        return sendJson(res, 201, invExp.saveStockView(body), correlationId);
+      }
+      const svDel = /^\/v1\/inventory\/saved-views\/([^/]+)$/.exec(pathname);
+      if (req.method === 'DELETE' && svDel) {
+        return sendJson(res, 200, invExp.deleteSavedView(decodeURIComponent(svDel[1])), correlationId);
+      }
+
+      // Unified Movement Drafts, OCR Jobs & AI Suggestions
+      if (req.method === 'POST' && pathname === '/v1/stock-movement-drafts') {
+        const body = await readJsonBody(req);
+        return sendJson(res, 201, invExp.createMovementDraft(body), correlationId);
+      }
+      const mdVal = /^\/v1\/stock-movement-drafts\/([^/]+)\/validate$/.exec(pathname);
+      if (req.method === 'POST' && mdVal) {
+        const out = invExp.validateMovementDraft(decodeURIComponent(mdVal[1]));
+        return sendJson(res, out.httpStatus || 200, out, correlationId);
+      }
+      if (req.method === 'POST' && pathname === '/v1/stock-movements/commit') {
+        const body = await readJsonBody(req);
+        const out = invExp.commitMovementDraft(body.draftId, body);
+        return sendJson(res, out.httpStatus || 200, out, correlationId);
+      }
+      if (req.method === 'POST' && pathname === '/v1/documents/ocr-jobs') {
+        const body = await readJsonBody(req);
+        return sendJson(res, 201, invExp.createOcrJob(body), correlationId);
+      }
+      const ocrGet = /^\/v1\/documents\/ocr-jobs\/([^/]+)$/.exec(pathname);
+      if (req.method === 'GET' && ocrGet) {
+        const job = invExp.getOcrJob(decodeURIComponent(ocrGet[1]));
+        return sendJson(res, job ? 200 : 404, job || { error: 'OCR_JOB_NOT_FOUND' }, correlationId);
+      }
+      if (req.method === 'POST' && pathname === '/v1/ai/suggestions') {
+        const body = await readJsonBody(req);
+        return sendJson(res, 201, invExp.createProductAiSuggestions(body.draft || body, body.targetId), correlationId);
+      }
+      const sugRev = /^\/v1\/ai\/suggestions\/([^/]+)\/review$/.exec(pathname);
+      if (req.method === 'POST' && sugRev) {
+        const body = await readJsonBody(req);
+        return sendJson(res, 200, invExp.reviewAiSuggestion(decodeURIComponent(sugRev[1]), body), correlationId);
       }
 
       return sendJson(

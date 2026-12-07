@@ -9,7 +9,8 @@ import {
   QuoteComparisonEngine,
   StockStatusLabelsTr,
   TurkishNluAndGovernance,
-  TypographyTreeEngine
+  TypographyTreeEngine,
+  translateNaturalLanguageStockQuery
 } from '@zaiko/domain-core';
 import './styles/precision-commerce.css';
 import { ZaikoSvgIcons } from './components/ZaikoIcons';
@@ -23,6 +24,12 @@ import {
 import { MultiClientSyncCoordinator } from './engines/sync-and-platform-port';
 import { SmartIdentifierInput } from './components/SmartIdentifierInput';
 import { FinanceAccountingCalcPanel, WorkNotifCalendarPanel } from './components/Systems11To21Panels';
+import {
+  BulkIntakeWizardModal,
+  RichProductDetailModal,
+  SingleItemCreationWizardModal,
+  UnifiedMovementAndOcrModal
+} from './components/InventoryExpansionWizards';
 
 export interface WindowsNativeDesktopCapabilities {
   isWindowsDesktop: boolean;
@@ -103,6 +110,14 @@ export const ZaikoMultiPlatformWorkspace: React.FC<{
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string | null>(null);
   const [categoryFilter, setCategoryFilter] = useState<string>('ALL');
+  const [sortBy, setSortBy] = useState<'sku_asc' | 'avail_asc' | 'avail_desc' | 'value_desc'>('sku_asc');
+  const [savedViews, setSavedViews] = useState<any[]>([]);
+  const [selectedPartIds, setSelectedPartIds] = useState<string[]>([]);
+  const [bulkTagInput, setBulkTagInput] = useState('');
+  const [hiddenCols, setHiddenCols] = useState<Record<string, boolean>>({});
+  const [expansionModal, setExpansionModal] = useState<
+    null | { kind: 'BULK_INTAKE' | 'SINGLE_ITEM_WIZARD' | 'RICH_DETAIL' | 'UNIFIED_MOVEMENT'; partId?: string; movementType?: string }
+  >(null);
   const [activeModal, setActiveModal] = useState<
     null | { kind: 'STOCK_RECEIPT' | 'STOCK_ISSUE' | 'STOCK_TRANSFER' | 'PRODUCT_CREATE' | 'ZPL_LABEL' | 'CMD_PALETTE' }
   >(null);
@@ -267,18 +282,39 @@ export const ZaikoMultiPlatformWorkspace: React.FC<{
     totalValuationMinor: 0
   };
 
+  useEffect(() => {
+    if (activeRoute === 'inventory') {
+      fetch(`${coordinator.getApiBaseUrl()}/v1/inventory/saved-views`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (d?.views) setSavedViews(d.views);
+        })
+        .catch(() => {});
+    }
+  }, [activeRoute, coordinator]);
+
+  const nlSearchTranslation = useMemo(
+    () => (searchQuery.trim() ? translateNaturalLanguageStockQuery(searchQuery) : null),
+    [searchQuery]
+  );
+
   const filteredProducts = useMemo(() => {
     const q = TurkishNluAndGovernance.normalizeTurkish(searchQuery);
-    return products.filter((p) => {
-      if (statusFilter) {
-        if (statusFilter === 'OUT_OF_STOCK') {
+    const effectiveStatus = statusFilter || nlSearchTranslation?.filters?.statusFilter || null;
+    const nlCatCode = nlSearchTranslation?.filters?.categoryCode || null;
+    const catCodeById = new Map<string, string>((snap?.categories || []).map((c: any) => [c.id, String(c.code || '').toUpperCase()]));
+
+    const list = products.filter((p) => {
+      if (effectiveStatus) {
+        if (effectiveStatus === 'OUT_OF_STOCK') {
           if (p.status !== 'OUT_OF_STOCK' && p.status !== 'INCOMING') return false;
-        } else if (p.status !== statusFilter) {
+        } else if (p.status !== effectiveStatus) {
           return false;
         }
       }
       if (categoryFilter !== 'ALL' && p.categoryId !== categoryFilter) return false;
-      if (q) {
+      if (nlCatCode && catCodeById.get(p.categoryId) !== nlCatCode) return false;
+      if (q && !nlSearchTranslation?.filters?.statusFilter && !nlCatCode) {
         const hay = TurkishNluAndGovernance.normalizeTurkish(
           `${p.name} ${p.sku} ${p.primaryBarcode || ''} ${p.categoryName} ${p.preferredSupplierName || ''}`
         );
@@ -286,7 +322,14 @@ export const ZaikoMultiPlatformWorkspace: React.FC<{
       }
       return true;
     });
-  }, [products, searchQuery, statusFilter, categoryFilter]);
+
+    return [...list].sort((a, b) => {
+      if (sortBy === 'avail_asc') return (a.availableMilli || 0) - (b.availableMilli || 0);
+      if (sortBy === 'avail_desc') return (b.availableMilli || 0) - (a.availableMilli || 0);
+      if (sortBy === 'value_desc') return (b.totalValueMinor || 0) - (a.totalValueMinor || 0);
+      return String(a.sku || '').localeCompare(String(b.sku || ''));
+    });
+  }, [products, searchQuery, statusFilter, categoryFilter, nlSearchTranslation, snap?.categories, sortBy]);
 
   const selectedProduct = useMemo(
     () => products.find((p) => p.partId === selectedPartId) || filteredProducts[0] || products[0] || null,
@@ -985,17 +1028,87 @@ export const ZaikoMultiPlatformWorkspace: React.FC<{
                     </>
                   )}
 
-                  {/* ===================== 2. INVENTORY WORKSPACE ===================== */}
+                  {/* ===================== 2. INVENTORY WORKSPACE (WORKSTREAMS A–F) ===================== */}
                   {activeRoute === 'inventory' && (
                     <>
                       <section className="zk-card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }}>
+                          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                            <button
+                              id="btn-open-single-item-wizard"
+                              type="button"
+                              className="zk-btn primary sm"
+                              onClick={() => setExpansionModal({ kind: 'SINGLE_ITEM_WIZARD' })}
+                            >
+                              + Yeni Stok Kartı (9 Adım)
+                            </button>
+                            <button
+                              id="btn-open-bulk-intake-wizard"
+                              type="button"
+                              className="zk-btn sm"
+                              onClick={() => setExpansionModal({ kind: 'BULK_INTAKE' })}
+                            >
+                              Toplu Excel / CSV Aktarım
+                            </button>
+                            <button
+                              id="btn-open-unified-movement-wizard"
+                              type="button"
+                              className="zk-btn sm"
+                              onClick={() => setExpansionModal({ kind: 'UNIFIED_MOVEMENT', partId: selectedProduct?.partId, movementType: 'STOCK_RECEIPT' })}
+                            >
+                              Birleşik Hareket &amp; Belge OCR
+                            </button>
+                          </div>
+
+                          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                            <select
+                              className="zk-select"
+                              style={{ width: 'auto', minWidth: 160 }}
+                              aria-label="Kayıtlı Görünümler"
+                              defaultValue=""
+                              onChange={(e) => {
+                                const v = savedViews.find((x) => x.id === e.target.value);
+                                if (!v) return;
+                                setStatusFilter(v.filters?.statusFilter || null);
+                                if (v.sort?.[0]?.key === 'availableMilli') setSortBy('avail_asc');
+                                else if (v.sort?.[0]?.key === 'totalValueMinor') setSortBy('value_desc');
+                                triggerToast(`Görünüm uygulandı: ${v.nameTr}`);
+                              }}
+                            >
+                              <option value="">Kayıtlı Görünümler ({savedViews.length})</option>
+                              {savedViews.map((v) => (
+                                <option key={v.id} value={v.id}>{v.nameTr}</option>
+                              ))}
+                            </select>
+                            <button
+                              type="button"
+                              className="zk-btn ghost sm"
+                              onClick={async () => {
+                                const nameTr = `Görünüm (${statusFilter || 'Tümü'})`;
+                                const res = await fetch(`${coordinator.getApiBaseUrl()}/v1/inventory/saved-views`, {
+                                  method: 'POST',
+                                  headers: { 'Content-Type': 'application/json' },
+                                  body: JSON.stringify({ nameTr, filters: { statusFilter }, sort: [{ key: sortBy, dir: 'asc' }] })
+                                });
+                                if (res.ok) {
+                                  const created = await res.json();
+                                  setSavedViews((prev) => [created, ...prev]);
+                                  triggerToast(`Görünüm kaydedildi: ${nameTr}`);
+                                }
+                              }}
+                            >
+                              Görünümü Kaydet
+                            </button>
+                          </div>
+                        </div>
+
                         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
                           <div style={{ flex: '1 1 240px' }}>
                             <input
                               id="input-inventory-search"
                               className="zk-input"
                               type="search"
-                              placeholder="Ürün adı, SKU, barkod veya tedarikçi ara (Türkçe karakter duyarlı)..."
+                              placeholder="SKU, barkod, ürün ara veya doğal dil yaz (Örn: kritik stoklar, elektrik)..."
                               value={searchQuery}
                               onChange={(e) => setSearchQuery(e.target.value)}
                             />
@@ -1003,18 +1116,35 @@ export const ZaikoMultiPlatformWorkspace: React.FC<{
                           <select
                             id="select-category-filter"
                             className="zk-select"
-                            style={{ width: 'auto', minWidth: 180 }}
+                            style={{ width: 'auto', minWidth: 165 }}
                             value={categoryFilter}
                             onChange={(e) => setCategoryFilter(e.target.value)}
                             aria-label="Kategori filtresi"
                           >
                             <option value="ALL">Tüm Kategoriler</option>
                             {(snap?.categories || []).map((c: any) => (
-                              <option key={c.id} value={c.id}>
-                                {c.name}
-                              </option>
+                              <option key={c.id} value={c.id}>{c.name}</option>
                             ))}
                           </select>
+                          <select
+                            className="zk-select"
+                            style={{ width: 'auto', minWidth: 165 }}
+                            value={sortBy}
+                            onChange={(e) => setSortBy(e.target.value as any)}
+                            aria-label="Sıralama"
+                          >
+                            <option value="sku_asc">Sırala: SKU (A–Z)</option>
+                            <option value="avail_asc">Sırala: Stok (Artan)</option>
+                            <option value="avail_desc">Sırala: Stok (Azalan)</option>
+                            <option value="value_desc">Sırala: Toplam Değer</option>
+                          </select>
+                          <button
+                            type="button"
+                            className="zk-btn sm ghost"
+                            onClick={() => setHiddenCols((prev) => ({ ...prev, incoming: !prev.incoming }))}
+                          >
+                            {hiddenCols.incoming ? '+ Yoldaki Sütunu' : '✓ Yoldaki'}
+                          </button>
                           <button
                             type="button"
                             className="zk-btn sm ghost"
@@ -1023,6 +1153,47 @@ export const ZaikoMultiPlatformWorkspace: React.FC<{
                             Yoğunluk: {density === 'compact' ? 'Kompakt' : 'Rahat'}
                           </button>
                         </div>
+
+                        {nlSearchTranslation && (nlSearchTranslation.filters?.statusFilter || nlSearchTranslation.filters?.categoryCode) && (
+                          <div style={{ fontSize: '0.76rem', color: 'var(--zk-accent)', display: 'flex', gap: 8, alignItems: 'center' }}>
+                            <strong>Akıllı Doğal Dil Filtresi:</strong>
+                            <span>{nlSearchTranslation.explanationTr}</span>
+                            <span style={{ color: 'var(--zk-text-muted)' }}>({nlSearchTranslation.method})</span>
+                          </div>
+                        )}
+
+                        {selectedPartIds.length > 0 && (
+                          <div className="zk-card" style={{ padding: 8, background: 'var(--zk-bg-elevated)', display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                            <strong style={{ fontSize: '0.8rem' }}>{selectedPartIds.length} ürün seçildi</strong>
+                            <input
+                              className="zk-input"
+                              style={{ width: 200 }}
+                              placeholder="Toplu etiket ekle (Örn: A-Sınıfı)"
+                              value={bulkTagInput}
+                              onChange={(e) => setBulkTagInput(e.target.value)}
+                            />
+                            <button
+                              type="button"
+                              className="zk-btn primary sm"
+                              disabled={!bulkTagInput.trim()}
+                              onClick={async () => {
+                                const res = await fetch(`${coordinator.getApiBaseUrl()}/v1/products/bulk-metadata`, {
+                                  method: 'POST',
+                                  headers: { 'Content-Type': 'application/json' },
+                                  body: JSON.stringify({ partIds: selectedPartIds, addTag: bulkTagInput.trim() })
+                                });
+                                if (res.ok) {
+                                  triggerToast(`${selectedPartIds.length} ürüne "${bulkTagInput.trim()}" etiketi eklendi (stok bakiyeleri değiştirilmedi).`);
+                                  setBulkTagInput('');
+                                  setSelectedPartIds([]);
+                                }
+                              }}
+                            >
+                              Güvenli Toplu Metadata Uygula
+                            </button>
+                            <button type="button" className="zk-btn ghost sm" onClick={() => setSelectedPartIds([])}>Seçimi Temizle</button>
+                          </div>
+                        )}
 
                         <div className="zk-chip-row">
                           <button
@@ -1081,11 +1252,12 @@ export const ZaikoMultiPlatformWorkspace: React.FC<{
                           <table className={`zk-table ${density === 'compact' ? 'compact' : ''}`}>
                             <thead>
                               <tr>
+                                <th style={{ width: 32 }}>Seç</th>
                                 <th>SKU</th>
                                 <th>Ürün Adı</th>
                                 <th>Kategori</th>
-                                <th>Kullanılabilir</th>
-                                <th>Yoldaki</th>
+                                <th>Kullanılabilir (Salt Okunur)</th>
+                                {!hiddenCols.incoming && <th>Yoldaki</th>}
                                 <th>Birim Maliyet</th>
                                 <th>Durum</th>
                                 <th>Hızlı İşlem</th>
@@ -1099,6 +1271,7 @@ export const ZaikoMultiPlatformWorkspace: React.FC<{
                                       ? 'zk-row-flash-out'
                                       : 'zk-row-flash-in'
                                     : '';
+                                const checked = selectedPartIds.includes(p.partId);
                                 return (
                                   <tr
                                     key={p.partId}
@@ -1108,6 +1281,18 @@ export const ZaikoMultiPlatformWorkspace: React.FC<{
                                       if (viewportProfile.paneCount === 1) setMobileInspectorOpen(true);
                                     }}
                                   >
+                                    <td onClick={(ev) => ev.stopPropagation()}>
+                                      <input
+                                        type="checkbox"
+                                        checked={checked}
+                                        aria-label={`${p.sku} seç`}
+                                        onChange={(ev) => {
+                                          setSelectedPartIds((prev) =>
+                                            ev.target.checked ? [...prev, p.partId] : prev.filter((id) => id !== p.partId)
+                                          );
+                                        }}
+                                      />
+                                    </td>
                                     <td className="zk-mono">{p.sku}</td>
                                     <td>
                                       <strong>{p.name}</strong>
@@ -1116,12 +1301,22 @@ export const ZaikoMultiPlatformWorkspace: React.FC<{
                                       </div>
                                     </td>
                                     <td>{p.categoryName}</td>
-                                    <td data-numeric="true">
+                                    <td
+                                      data-numeric="true"
+                                      title="Bakiye satır içi düzenlenemez; hareket sihirbazını açmak için tıklayın"
+                                      style={{ cursor: 'pointer' }}
+                                      onClick={(ev) => {
+                                        ev.stopPropagation();
+                                        setExpansionModal({ kind: 'UNIFIED_MOVEMENT', partId: p.partId, movementType: 'STOCK_RECEIPT' });
+                                      }}
+                                    >
                                       <strong>{FixedQuantity.formatWithUnit(p.availableMilli, p.unitSymbol)}</strong>
                                     </td>
-                                    <td data-numeric="true">
-                                      {p.incomingMilli > 0 ? FixedQuantity.formatWithUnit(p.incomingMilli, p.unitSymbol) : '—'}
-                                    </td>
+                                    {!hiddenCols.incoming && (
+                                      <td data-numeric="true">
+                                        {p.incomingMilli > 0 ? FixedQuantity.formatWithUnit(p.incomingMilli, p.unitSymbol) : '—'}
+                                      </td>
+                                    )}
                                     <td data-numeric="true">{MinorMoney.format(p.referenceUnitCostMinor, p.currencyCode)}</td>
                                     <td>
                                       <span className={`zk-badge ${String(p.status).toLowerCase()}`}>
@@ -1130,6 +1325,13 @@ export const ZaikoMultiPlatformWorkspace: React.FC<{
                                     </td>
                                     <td onClick={(ev) => ev.stopPropagation()}>
                                       <div style={{ display: 'flex', gap: 4 }}>
+                                        <button
+                                          type="button"
+                                          className="zk-btn sm ghost"
+                                          onClick={() => setExpansionModal({ kind: 'RICH_DETAIL', partId: p.partId })}
+                                        >
+                                          Kart
+                                        </button>
                                         <button
                                           type="button"
                                           className="zk-btn sm primary"

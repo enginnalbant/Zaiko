@@ -193,7 +193,7 @@ export function extractOcrDocumentCandidates({
         if (parsedC.ok && !parsedC.empty) unitCost = parsedC.value;
       }
     } else {
-      const m = line.match(/^([A-Z]{2,6}-[A-Z0-9]{2,12}|\d{8,14})\s+(.+?)(?:\s+([0-9.,]+)\s*(ADET|KG|LT|M|RULO|KOLI|PAKET))?$/i);
+      const m = line.match(/^([A-Z0-9]{2,10}-[A-Z0-9-]{2,18}|\d{8,14})\s+(.+?)(?:\s+([0-9.,]+)\s*(ADET|KG|LT|M|RULO|KOLI|PAKET))?$/i);
       if (m) {
         code = m[1].trim();
         desc = m[2].trim();

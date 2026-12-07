@@ -267,4 +267,102 @@ paths:
       summary: System 21 deterministic barcode/QR resolution (never auto-commits stock movements)
       responses:
         '200': { description: exact_match | multiple_matches | no_match | invalid_format | not_authorized }
+  /v1/inventory/import-templates:
+    get:
+      operationId: getInventoryImportTemplate
+      summary: Metadata or versioned 5-sheet Excel .xlsx template download (format=xlsx)
+      responses:
+        '200': { description: Template metadata JSON or application/vnd.openxmlformats-officedocument.spreadsheetml.sheet }
+  /v1/inventory/import-jobs:
+    post:
+      operationId: createInventoryImportJob
+      summary: Stage .xlsx/.csv bulk import job with security guards (no macros/traversal/zip-bomb)
+      responses:
+        '201': { description: Staged import job with deterministic + AI column mapping }
+        '400': { description: Rejected file format or security violation }
+  /v1/inventory/import-jobs/{jobId}/validate:
+    post:
+      operationId: validateInventoryImportJob
+      summary: Dry-run validate all rows (zero operational writes before commit)
+      responses:
+        '200': { description: Validation summary and row-level issues }
+  /v1/inventory/import-jobs/{jobId}/commit:
+    post:
+      operationId: commitInventoryImportJob
+      summary: Idempotent staged commit for catalog and OPENING_BALANCE movements
+      responses:
+        '200': { description: Commit result summary }
+  /v1/inventory/import-jobs/{jobId}/error-report.csv:
+    get:
+      operationId: downloadImportErrorReportCsv
+      summary: Export row-level import errors as UTF-8 BOM CSV
+      responses:
+        '200': { description: text/csv error report }
+  /v1/products:
+    get:
+      operationId: listRichProducts
+      summary: Search products with exact-ID, FTS, and Natural Language filter translation
+      responses:
+        '200': { description: Matching products and NL filter provenance }
+    post:
+      operationId: createRichProduct
+      summary: Create rich product card with scoped identifiers, attributes, and internal opaque QR
+      responses:
+        '201': { description: Rich product created }
+        '422': { description: Canonical validation errors }
+  /v1/products/{partId}/qr.svg:
+    get:
+      operationId: getProductQrSvg
+      summary: Download validated internal opaque QR code SVG
+      responses:
+        '200': { description: image/svg+xml }
+  /v1/products/{partId}/media:
+    post:
+      operationId: uploadProductMedia
+      summary: Upload magic-byte verified PNG/JPEG/WEBP/PDF media to app-private storage
+      responses:
+        '201': { description: Media asset attached }
+        '415': { description: Invalid file magic-byte signature }
+  /v1/products/bulk-metadata:
+    post:
+      operationId: applyBulkMetadataUpdate
+      summary: Audited bulk metadata update (never mutates stock balances)
+      responses:
+        '200': { description: Updated item count }
+  /v1/inventory/saved-views:
+    get:
+      operationId: listStockSavedViews
+      summary: List personal and team saved stock list views
+      responses:
+        '200': { description: Saved views }
+    post:
+      operationId: saveStockView
+      summary: Create or update saved stock list view
+      responses:
+        '201': { description: Saved view persisted }
+  /v1/stock-movement-drafts:
+    post:
+      operationId: createMovementDraft
+      summary: Create unified multi-line stock movement draft (separate from commit)
+      responses:
+        '201': { description: Movement draft created }
+  /v1/stock-movements/commit:
+    post:
+      operationId: commitMovementDraft
+      summary: Idempotently post validated movement draft to append-only stock ledger
+      responses:
+        '200': { description: Movements posted or idempotent replay }
+  /v1/documents/ocr-jobs:
+    post:
+      operationId: createDocumentOcrJob
+      summary: Extract movement line candidates with prompt-injection firewall and separate OCR/AI confidence (never auto-posts)
+      responses:
+        '201': { description: OCR review candidates }
+  /v1/ai/suggestions:
+    post:
+      operationId: createProductAiSuggestions
+      summary: Generate reviewable AI field suggestions stored strictly in AI database
+      responses:
+        '201': { description: Pending AI suggestions }
+
 

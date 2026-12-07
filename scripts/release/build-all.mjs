@@ -61,8 +61,8 @@ function copyDir(src, dst) {
 
 // 1. Automated Quality Gates (Guide Section 10.1 & 11)
 runGate('Design Tokens Codegen', 'node tooling/codegen/generate-tokens.mjs');
-runGate('Shared Domain Core + Systems 11-21 Tests', 'node --test shared/domain-core/tests/domain-parity.test.mjs shared/domain-core/tests/systems-11-21.test.mjs');
-runGate('Central Backend Sync + Systems 11-21 + Cross-Client Release Gate (Section 11.5)', 'node --no-warnings --test backend/tests/sync-and-api.test.mjs backend/tests/systems-11-21-api.test.mjs backend/tests/cross-client-release-gate.test.mjs');
+runGate('Shared Domain Core + Systems 11-21 + Inventory Expansion Tests', 'node --test shared/domain-core/tests/domain-parity.test.mjs shared/domain-core/tests/systems-11-21.test.mjs shared/domain-core/tests/inventory-expansion.test.mjs');
+runGate('Central Backend Sync + Systems 11-21 + Inventory Expansion + Cross-Client Release Gate', 'node --no-warnings --test backend/tests/sync-and-api.test.mjs backend/tests/systems-11-21-api.test.mjs backend/tests/inventory-expansion-api.test.mjs backend/tests/cross-client-release-gate.test.mjs');
 runGate('Windows Tauri Native Rust Engine Tests', 'cargo test --manifest-path apps/windows/src-tauri/Cargo.toml -q');
 runGate('Web PWA Production Build', 'npm --workspace=@zaiko/web run build');
 runGate('Windows Desktop UI Production Build', 'npm --workspace=@zaiko/windows run build');
