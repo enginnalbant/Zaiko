@@ -354,6 +354,16 @@ export const WorkNotifCalendarPanel: React.FC<SystemsPanelsProps> = ({ apiBaseUr
   const [sysData, setSysData] = useState<any>(null);
   const [roleView, setRoleView] = useState<'Owner' | 'Manager' | 'Operator' | 'Finance' | 'Viewer'>('Owner');
   const [newTaskTitle, setNewTaskTitle] = useState('');
+  const [newEventTitle, setNewEventTitle] = useState('');
+  const [newEventDate, setNewEventDate] = useState('2026-12-14');
+  const [newEventAllDay, setNewEventAllDay] = useState(false);
+  const [newEventRrule, setNewEventRrule] = useState<string>('');
+  const [selectedWidgetIds, setSelectedWidgetIds] = useState<string[]>([
+    'inventory.stock_value',
+    'inventory.low_stock',
+    'finance.cashflow_summary',
+    'work.overdue_tasks_reminders'
+  ]);
   const [selectedBarcodeItem, setSelectedBarcodeItem] = useState<SmartIdentifierCandidate | null>(null);
   const [matchResult, setMatchResult] = useState<any>(() =>
     evaluateThreeWayMatch({ poQty: 20, poUnitMinor: 125_000, grnQty: 20, invoiceQty: 20, invoiceUnitMinor: 126_000 })
@@ -362,7 +372,13 @@ export const WorkNotifCalendarPanel: React.FC<SystemsPanelsProps> = ({ apiBaseUr
   const loadSnapshot = async (role = roleView) => {
     try {
       const res = await fetch(`${apiBaseUrl}/v1/systems/snapshot?role=${encodeURIComponent(role)}`);
-      if (res.ok) setSysData(await res.json());
+      if (res.ok) {
+        const json = await res.json();
+        setSysData(json);
+        if (Array.isArray(json?.widgets?.activeLayout)) {
+          setSelectedWidgetIds(json.widgets.activeLayout);
+        }
+      }
     } catch {}
   };
 
@@ -392,6 +408,40 @@ export const WorkNotifCalendarPanel: React.FC<SystemsPanelsProps> = ({ apiBaseUr
     await fetch(`${apiBaseUrl}/v1/reminders/${id}/trigger`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
     onNotify?.('Hatırlatıcı tetiklendi ve tekilleştirilmiş bildirim oluşturuldu.');
     await loadSnapshot();
+  };
+
+  const handleCreateCalendarEvent = async () => {
+    if (!newEventTitle.trim()) return;
+    await fetch(`${apiBaseUrl}/v1/calendar/events`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        title: newEventTitle.trim(),
+        allDay: newEventAllDay,
+        startLocalDate: newEventDate,
+        localTime: '09:30',
+        startAt: newEventAllDay ? newEventDate : `${newEventDate}T06:30:00.000Z`,
+        endAt: newEventAllDay ? newEventDate : `${newEventDate}T07:30:00.000Z`,
+        timeZone: 'Europe/Istanbul',
+        recurrenceRule: newEventRrule || null
+      })
+    });
+    setNewEventTitle('');
+    onNotify?.('DST-güvenli takvim etkinliği oluşturuldu.');
+    await loadSnapshot();
+  };
+
+  const handleToggleWidget = async (widgetType: string) => {
+    const next = selectedWidgetIds.includes(widgetType)
+      ? selectedWidgetIds.filter((id) => id !== widgetType)
+      : [...selectedWidgetIds, widgetType];
+    setSelectedWidgetIds(next);
+    await fetch(`${apiBaseUrl}/v1/widgets/layout`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ role: roleView, widgetTypes: next })
+    });
+    onNotify?.('Dashboard widget yerleşimi tüm istemciler için kaydedildi.');
   };
 
   const handleCreateTask = async () => {
@@ -482,6 +532,24 @@ export const WorkNotifCalendarPanel: React.FC<SystemsPanelsProps> = ({ apiBaseUr
                 ICS Dışa Aktar
               </a>
             </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 10 }}>
+              <div style={{ display: 'flex', gap: 6 }}>
+                <input className="zk-input" value={newEventTitle} onChange={(e) => setNewEventTitle(e.target.value)} placeholder="Yeni takvim etkinliği..." style={{ flex: 1 }} />
+                <input className="zk-input" type="date" value={newEventDate} onChange={(e) => setNewEventDate(e.target.value)} style={{ width: 138 }} />
+              </div>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                <label style={{ fontSize: 12, display: 'flex', gap: 4, alignItems: 'center' }}>
+                  <input type="checkbox" checked={newEventAllDay} onChange={(e) => setNewEventAllDay(e.target.checked)} />
+                  Tüm Gün
+                </label>
+                <select className="zk-input" value={newEventRrule} onChange={(e) => setNewEventRrule(e.target.value)} style={{ width: 130 }}>
+                  <option value="">Tek Sefer</option>
+                  <option value="FREQ=DAILY;INTERVAL=1">Her Gün</option>
+                  <option value="FREQ=WEEKLY;INTERVAL=1">Her Hafta</option>
+                </select>
+                <button type="button" className="zk-btn sm primary" onClick={() => void handleCreateCalendarEvent()}>Etkinlik Ekle</button>
+              </div>
+            </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               {(sysData?.calendar?.events || []).map((ev: any) => (
                 <div key={ev.id} style={{ padding: 10, borderRadius: 8, border: '1px solid var(--border-subtle)' }}>
@@ -546,6 +614,22 @@ export const WorkNotifCalendarPanel: React.FC<SystemsPanelsProps> = ({ apiBaseUr
                   <div style={{ fontSize: 11 }}>{w.badgeTr}</div>
                 </div>
               ))}
+            </div>
+            <div style={{ marginTop: 10, display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+              {SMART_WIDGET_CATALOG.slice(0, 6).map((cw: any) => {
+                const active = selectedWidgetIds.includes(cw.widgetType);
+                return (
+                  <button
+                    key={cw.widgetType}
+                    type="button"
+                    className={`zk-btn sm ${active ? 'primary' : 'ghost'}`}
+                    onClick={() => void handleToggleWidget(cw.widgetType)}
+                    style={{ fontSize: 11 }}
+                  >
+                    {active ? '✓ ' : '+ '}{cw.titleTr}
+                  </button>
+                );
+              })}
             </div>
           </div>
 

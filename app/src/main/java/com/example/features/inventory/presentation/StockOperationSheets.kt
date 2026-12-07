@@ -313,6 +313,19 @@ fun StockInBottomSheet(
             verticalArrangement = Arrangement.spacedBy(tokens.spacing.space3)
         ) {
             if (products.isNotEmpty()) {
+                com.example.features.systems.presentation.SmartIdentifierInput(
+                    catalog = products.map {
+                        com.example.core.systems.BarcodeCandidateItem(
+                            partId = it.partId,
+                            sku = it.sku,
+                            name = it.name,
+                            barcode = it.primaryBarcode
+                        )
+                    },
+                    onCandidateSelected = { cand, _ ->
+                        selectedProduct = products.firstOrNull { it.partId == cand.partId } ?: selectedProduct
+                    }
+                )
                 ZaikoDropdownSelector(
                     label = "Ürün",
                     selectedOption = selectedProduct?.let { "${it.name} (${it.sku})" } ?: "Seçiniz",
@@ -443,6 +456,19 @@ fun StockOutBottomSheet(
             verticalArrangement = Arrangement.spacedBy(tokens.spacing.space3)
         ) {
             if (products.isNotEmpty()) {
+                com.example.features.systems.presentation.SmartIdentifierInput(
+                    catalog = products.map {
+                        com.example.core.systems.BarcodeCandidateItem(
+                            partId = it.partId,
+                            sku = it.sku,
+                            name = it.name,
+                            barcode = it.primaryBarcode
+                        )
+                    },
+                    onCandidateSelected = { cand, _ ->
+                        selectedProduct = products.firstOrNull { it.partId == cand.partId } ?: selectedProduct
+                    }
+                )
                 ZaikoDropdownSelector(
                     label = "Ürün",
                     selectedOption = selectedProduct?.let { "${it.name} (${it.sku})" } ?: "Seçiniz",

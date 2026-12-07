@@ -314,6 +314,29 @@ export class MultiClientSyncCoordinator {
     await this.refreshFromServer();
   }
 
+  /** Build & Release Guide Sections 3.2 & 5.2: Verify API & sync protocol compatibility window */
+  async checkServerCompatibility(maxSupportedSyncProtocol = 1): Promise<{
+    compatible: boolean;
+    serverSyncProtocol: number | null;
+    updateRequiredMessageTr: string | null;
+  }> {
+    try {
+      const res = await fetch(`${this.apiBaseUrl}/v1/compatibility`);
+      if (!res.ok) return { compatible: true, serverSyncProtocol: null, updateRequiredMessageTr: null };
+      const manifest = await res.json();
+      const serverProto = Number(manifest.syncProtocol ?? 1);
+      if (serverProto > maxSupportedSyncProtocol) {
+        const msg = `Sunucu senkronizasyon protokolü (v${serverProto}) bu istemcinin desteklediğinden (v${maxSupportedSyncProtocol}) yeni. Lütfen Zaiko istemcisini güncelleyin.`;
+        this.lastDeltaBannerTr = msg;
+        this.notify();
+        return { compatible: false, serverSyncProtocol: serverProto, updateRequiredMessageTr: msg };
+      }
+      return { compatible: true, serverSyncProtocol: serverProto, updateRequiredMessageTr: null };
+    } catch {
+      return { compatible: true, serverSyncProtocol: null, updateRequiredMessageTr: null };
+    }
+  }
+
   dispose() {
     this.eventSource?.close();
     this.broadcastChannel?.close();

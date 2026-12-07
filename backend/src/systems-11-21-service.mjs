@@ -52,6 +52,80 @@ export class Systems11To21Service {
     this.db = store.appDb;
     this._initSchema();
     this._seedIfEmpty();
+    this._attachCrossSystemEventBridge();
+  }
+
+  /**
+   * Guide Section 11.7, 22 & 36:
+   * Listens to committed stock transactions and triggers cross-system reactions:
+   * Inventory threshold reached -> Notification (System 11) + Reminder (System 13) + Draft Purchase Request (System 20)
+   */
+  _attachCrossSystemEventBridge() {
+    if (typeof this.store.onCommit !== 'function') return;
+    this._unsubCommit = this.store.onCommit((delta) => {
+      try {
+        if (!delta || !delta.entityId) return;
+        const et = String(delta.entityType || '').toLowerCase();
+        if (et !== 'product' && et !== 'stock_movement') return;
+        const snap = this.store.getOperationalSnapshot();
+        const part = snap.products.find((p) => (p.partId || p.id) === delta.entityId);
+        if (!part) return;
+        const onHand = part.availableMilli ?? part.physicalMilli ?? part.onHandMilli ?? 0;
+        const threshold = Math.max(part.minimumStockMilli ?? 0, part.reorderPointMilli ?? 0);
+        if (threshold > 0 && onHand <= threshold) {
+          const partId = part.partId || part.id;
+          // 1. Deduplicated System 11 Notification
+          this.createNotification({
+            category: 'inventory',
+            type: 'stock.reorder.critical',
+            priority: onHand <= (part.minimumStockMilli ?? 0) ? 'CRITICAL' : 'HIGH',
+            titleParams: {
+              sku: part.sku,
+              name: part.name,
+              qty: `${(onHand / 1000).toFixed(1)} ${part.unitSymbol || 'adet'}`,
+              minStock: `${(threshold / 1000).toFixed(1)} ${part.unitSymbol || 'adet'}`
+            },
+            sourceEventId: delta.cursor || null,
+            relatedEntityType: 'PRODUCT',
+            relatedEntityId: partId,
+            deduplicationKey: `reorder_bridge:${partId}:${delta.cursor || 'low'}`
+          });
+
+          // 2. System 13 Threshold Reminder (only if not already active for this product)
+          const existingRem = this.db.prepare(`SELECT id FROM sys13_reminders WHERE source_entity_id = ? AND status = 'ACTIVE'`).get(partId);
+          if (!existingRem) {
+            this.createReminder({
+              title: `Yeniden Sipariş Kontrolü: ${part.sku}`,
+              description: `${part.name} stoğu yeniden sipariş eşiğinin altına düştü.`,
+              reminderType: 'THRESHOLD',
+              sourceEntityType: 'PRODUCT',
+              sourceEntityId: partId,
+              condition: { schemaVersion: 1, field: 'stockQty', operator: 'LTE', threshold: threshold / 1000 }
+            });
+          }
+
+          // 3. System 20 Draft Purchase Request suggestion (only if no open request exists)
+          const existingPr = this.db.prepare(`SELECT id FROM sys20_purchase_requests WHERE part_id = ? AND status = 'OPEN'`).get(partId);
+          if (!existingPr) {
+            const suggestedQty = Math.max(1, Math.ceil(((part.targetStockMilli || threshold * 2) - onHand) / 1000));
+            this.createPurchaseRequest({
+              partId,
+              quantity: suggestedQty,
+              requesterId: 'usr_reorder_bridge',
+              notes: `Otomatik yeniden sipariş önerisi (Olay: inventory.stock.reorder_required.v1, Mevcut: ${onHand / 1000})`
+            });
+          }
+
+          this._recordAudit('inventory.stock.reorder_required.v1', 'sys_event_bridge', 'PRODUCT', partId, {
+            onHandMilli: onHand,
+            thresholdMilli: threshold,
+            cursor: delta.cursor
+          });
+        }
+      } catch {
+        // Event consumers must never abort committed operational transactions
+      }
+    });
   }
 
   _initSchema() {
@@ -1182,13 +1256,13 @@ export class Systems11To21Service {
       deviceId: body.deviceId || 'srv_procurement',
       platform: 'BACKEND',
       actorId: body.actorId || 'usr_operator',
-      commandType: 'STOCK_RECEIVED',
-      entityType: 'STOCK_MOVEMENT',
-      entityId: body.partId,
+      commandType: 'STOCK_RECEIPT',
+      aggregateType: 'product',
+      aggregateId: body.partId,
       payload: {
         partId: body.partId,
         locationId: body.locationId || 'loc_a1',
-        quantityMillis: Math.round(Number(body.receivedQty || 1) * 1000),
+        quantityMilli: Math.round(Number(body.receivedQty || 1) * 1000),
         reason: `Mal Kabul (${body.poId || 'PO'})`
       }
     });
