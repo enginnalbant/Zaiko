@@ -51,7 +51,6 @@ fun InventoryExpansionHubScreen(
     existingCatalog: List<ExistingCatalogSummary>,
     onBack: () -> Unit
 ) {
-    val tokens = ZaikoThemeAccess.tokens
     var activeTab by remember { mutableIntStateOf(0) }
     val tabs = listOf("Yeni Kart", "Toplu Aktarım", "Akıllı Liste", "Hareket & OCR")
 
@@ -59,15 +58,13 @@ fun InventoryExpansionHubScreen(
         ZaikoTopAppBar(
             title = "Gelişmiş Stok & OCR Merkezi",
             subtitle = "Workstreams A–F • Excel v1.0 • 9 Adım Kart • Birleşik Hareket",
-            navigationIcon = ZaikoIcons.Back,
-            navigationContentDescription = "Geri",
-            onNavigationClick = onBack
+            onBackClick = onBack
         )
 
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = tokens.spacing.md, vertical = tokens.spacing.xs),
+                .padding(horizontal = 16.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             tabs.forEachIndexed { idx, label ->
@@ -85,8 +82,8 @@ fun InventoryExpansionHubScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(tokens.spacing.md),
-            verticalArrangement = Arrangement.spacedBy(tokens.spacing.md)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             when (activeTab) {
                 0 -> SingleItemWizardTab(existingCatalog)
@@ -100,7 +97,6 @@ fun InventoryExpansionHubScreen(
 
 @Composable
 private fun SingleItemWizardTab(existingCatalog: List<ExistingCatalogSummary>) {
-    val tokens = ZaikoThemeAccess.tokens
     var sku by remember { mutableStateOf("") }
     var name by remember { mutableStateOf("") }
     var barcode by remember { mutableStateOf("") }
@@ -145,11 +141,11 @@ private fun SingleItemWizardTab(existingCatalog: List<ExistingCatalogSummary>) {
             if (duplicates.hasExactDuplicate) {
                 Text(
                     text = "Kesin Çakışma: ${duplicates.exactMatches.first().sku} (${duplicates.exactMatches.first().matchType})",
-                    color = tokens.colors.critical
+                    color = MaterialTheme.colorScheme.error
                 )
             }
             validation.errors.forEach { err ->
-                Text(text = "• ${err.messageTr}", color = tokens.colors.critical)
+                Text(text = "• ${err.messageTr}", color = MaterialTheme.colorScheme.error)
             }
             Text(text = "İç Opak Zaiko QR: $qrPayload", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
@@ -181,14 +177,13 @@ private fun SingleItemWizardTab(existingCatalog: List<ExistingCatalogSummary>) {
                     modifier = Modifier.weight(1f)
                 )
             }
-            statusMessage?.let { Text(text = it, color = tokens.colors.brandPrimary) }
+            statusMessage?.let { Text(text = it, color = MaterialTheme.colorScheme.primary) }
         }
     }
 }
 
 @Composable
 private fun BulkImportTemplateTab() {
-    val tokens = ZaikoThemeAccess.tokens
     ZaikoCard(modifier = Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             ZaikoSectionHeader(
@@ -210,7 +205,6 @@ private fun BulkImportTemplateTab() {
 
 @Composable
 private fun SmartListAndSavedViewsTab(existingCatalog: List<ExistingCatalogSummary>) {
-    val tokens = ZaikoThemeAccess.tokens
     var nlQuery by remember { mutableStateOf("kritik elektrik stokları") }
     val nlResult = remember(nlQuery) { NaturalLanguageStockFilterEngine.translate(nlQuery) }
 
@@ -229,7 +223,7 @@ private fun SmartListAndSavedViewsTab(existingCatalog: List<ExistingCatalogSumma
             Text(
                 text = "Çevrilen Filtre: ${nlResult.explanationTr} (${nlResult.method})",
                 style = MaterialTheme.typography.bodyMedium,
-                color = tokens.colors.brandPrimary
+                color = MaterialTheme.colorScheme.primary
             )
             Text(
                 text = "Aktif Katalog Kaydı: ${existingCatalog.size} ürün • Kayıtlı Takım Görünümleri: Kritik Stoklar, A Sınıfı Yüksek Değer.",
@@ -242,7 +236,6 @@ private fun SmartListAndSavedViewsTab(existingCatalog: List<ExistingCatalogSumma
 
 @Composable
 private fun UnifiedMovementAndOcrTab(existingCatalog: List<ExistingCatalogSummary>) {
-    val tokens = ZaikoThemeAccess.tokens
     var ocrText by remember {
         mutableStateOf(
             "SEVK İRSALİYESİ NO: IRS-2026-4412\nHID-040 Hidrolik Pompa 10 ADET\nTANIMSIZ-999 Bilinmeyen Parça"
@@ -285,7 +278,7 @@ private fun UnifiedMovementAndOcrTab(existingCatalog: List<ExistingCatalogSummar
             if (ocrReview.promptInjectionDetected) {
                 Text(
                     text = "GÜVENLİK UYARISI: Prompt-injection tespit edildi ve etkisizleştirildi (${ocrReview.promptInjectionFlags.joinToString()})",
-                    color = tokens.colors.critical
+                    color = MaterialTheme.colorScheme.error
                 )
             }
             Text(
@@ -296,11 +289,11 @@ private fun UnifiedMovementAndOcrTab(existingCatalog: List<ExistingCatalogSummar
                 Text(
                     text = "• ${line.skuOrBarcodeCandidate} | Miktar: ${line.quantityCandidate ?: "Çözümlenmedi (null)"} | OCR: %${(line.ocrConfidence * 100).toInt()} | AI: %${(line.aiConfidence * 100).toInt()}",
                     style = MaterialTheme.typography.bodySmall,
-                    color = if (line.unresolvedFields.isEmpty()) MaterialTheme.colorScheme.onSurface else tokens.colors.warning
+                    color = if (line.unresolvedFields.isEmpty()) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error
                 )
             }
             draftErrors.forEach { e ->
-                Text(text = "Taslak Uyarısı: ${e.messageTr}", color = tokens.colors.critical)
+                Text(text = "Taslak Uyarısı: ${e.messageTr}", color = MaterialTheme.colorScheme.error)
             }
             ZaikoButton(
                 text = "Hareket Tipini Değiştir (${selectedType.labelTr})",

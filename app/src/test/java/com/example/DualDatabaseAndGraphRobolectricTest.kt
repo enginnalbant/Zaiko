@@ -169,9 +169,9 @@ class DualDatabaseAndGraphRobolectricTest {
         // DualDatabaseHealthReport verifies physical separation & v4/v3 schema versions
         val dualReport = container.databaseConnectionManager.inspectDualHealth()
         assertTrue(dualReport.physicallySeparated)
-        assertEquals(4, dualReport.appDb.schemaVersion)
+        assertEquals(ZaikoFoundationDatabase.CURRENT_SCHEMA_VERSION, dualReport.appDb.schemaVersion)
         assertEquals(3, dualReport.aiDb.schemaVersion)
-        assertEquals(22, dualReport.appDb.registeredTableCount)
+        assertEquals(ZaikoFoundationDatabase.ALLOWED_ALL_REGISTERED_TABLES.size, dualReport.appDb.registeredTableCount)
         assertEquals(27, dualReport.aiDb.registeredTableCount)
     }
 

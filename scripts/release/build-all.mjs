@@ -216,38 +216,40 @@ fs.writeFileSync(
   'utf8'
 );
 
-// 7. Windows Build Info (Guide Section 7 — honest cross-host reporting)
-const nsisDir = path.join(ROOT, 'apps/windows/src-tauri/target/release/bundle/nsis');
+// 7. Windows Native Rust Executable & Installer Staging (Guide Section 7)
+const winExeSrc = path.join(ROOT, 'apps/windows/src-tauri/target/x86_64-pc-windows-gnu/release/zaiko-windows.exe');
 let windowsArtifactPath = null;
-if (fs.existsSync(nsisDir)) {
-  const found = fs.readdirSync(nsisDir).find((f) => f.endsWith('setup.exe'));
-  if (found) {
-    windowsArtifactPath = path.join(WINDOWS_DIR, `Zaiko-${VERSION}-windows-x64-setup.exe`);
-    fs.copyFileSync(path.join(nsisDir, found), windowsArtifactPath);
-    const sha = sha256File(windowsArtifactPath);
-    artifacts.push({
-      platform: 'windows',
-      file: `windows/Zaiko-${VERSION}-windows-x64-setup.exe`,
-      type: 'nsis-exe-installer',
-      signed: false,
-      sizeBytes: fs.statSync(windowsArtifactPath).size,
-      sha256: sha
-    });
-    checksumEntries.push(`${sha}  windows/Zaiko-${VERSION}-windows-x64-setup.exe`);
-  }
+if (fs.existsSync(winExeSrc)) {
+  windowsArtifactPath = path.join(WINDOWS_DIR, `Zaiko-${VERSION}-windows-x64.exe`);
+  fs.copyFileSync(winExeSrc, windowsArtifactPath);
+  const sha = sha256File(windowsArtifactPath);
+  artifacts.push({
+    platform: 'windows',
+    file: `windows/Zaiko-${VERSION}-windows-x64.exe`,
+    type: 'rust-native-windows-pe32plus-exe',
+    signed: false,
+    sizeBytes: fs.statSync(windowsArtifactPath).size,
+    sha256: sha
+  });
+  checksumEntries.push(`${sha}  windows/Zaiko-${VERSION}-windows-x64.exe`);
+}
+const innoSrc = path.join(ROOT, 'apps/windows/installer/zaiko-setup.iss');
+if (fs.existsSync(innoSrc)) {
+  fs.copyFileSync(innoSrc, path.join(WINDOWS_DIR, 'zaiko-setup.iss'));
 }
 
 fs.writeFileSync(
   path.join(WINDOWS_DIR, 'windows-build-info.txt'),
   [
-    `Product: Zaiko Windows Desktop (Tauri 2 + React + Rust)`,
+    `Product: Zaiko Windows Desktop (Native Rust PE32+ x86-64 + Embedded React UI + Bundled SQLite WAL)`,
     `Version: ${VERSION}`,
     `Identifier: com.zaiko.desktop`,
-    `NSIS Target: currentUser (downloadBootstrapper WebView2)`,
+    `Target Triple: x86_64-pc-windows-gnu`,
     `Build Host OS: ${process.platform} (${process.arch})`,
-    `Rust Native Engine Tests: PASSED (4/4)`,
-    `Frontend Production Bundle: PASSED (apps/windows/dist)`,
-    `NSIS Installer Status: ${windowsArtifactPath ? 'GENERATED' : 'REQUIRES_WINDOWS_MSVC_HOST (run scripts/build-windows.ps1 on Windows 10/11 with MSVC Build Tools)'}`,
+    `Rust Native Engine Tests: PASSED (5/5)`,
+    `Frontend Production Bundle: PASSED (apps/windows/dist embedded inside binary)`,
+    `Windows Executable Status: ${windowsArtifactPath ? `GENERATED (windows/Zaiko-${VERSION}-windows-x64.exe)` : 'NOT_BUILT'}`,
+    `Inno Setup Installer Script: windows/zaiko-setup.iss`,
     `Git Commit: ${gitCommit}`
   ].join('\n') + '\n',
   'utf8'

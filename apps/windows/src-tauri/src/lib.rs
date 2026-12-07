@@ -1,10 +1,15 @@
 pub mod database;
 pub mod hardware_and_updater;
+pub mod inventory_expansion;
 pub mod security_and_assets;
 pub mod systems_11_21;
 
 use database::{DualDbHealthReport, LocalOutboxEntry, WindowsDualDatabaseEngine};
 use hardware_and_updater::{HidBarcodeScannerEngine, ScanEventResult, StockLabelSpec, ThermalLabelPrintEngine};
+use inventory_expansion::{
+    extract_ocr_document_candidates, translate_nl_stock_query, validate_product_draft, CatalogItemSummary,
+    NlFilterResult, OcrReviewResult, ProductDraft, ProductDraftValidationResult,
+};
 use security_and_assets::{ScopedAssetEngine, StoredAssetMetadata, VaultHandleInfo, WindowsCredentialVault};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
@@ -68,6 +73,9 @@ pub enum WindowsTypedIpcCommand {
     ProcessHidBarcode { raw_input: String, avg_inter_key_ms: u32, now_ms: i64 },
     StoreScopedAsset { file_name: String, mime_type: String, bytes: Vec<u8> },
     StoreVaultSecret { slot: String, secret: String },
+    ValidateProductDraft(ProductDraft),
+    ExtractOcrDocument { raw_text: String, catalog: Vec<CatalogItemSummary> },
+    TranslateNlQuery { query: String },
     ExecuteRawSql { sql: String },
     ReadArbitraryPath { path: String },
 }
@@ -80,6 +88,9 @@ pub enum WindowsTypedIpcResponse {
     Scan(ScanEventResult),
     Asset(StoredAssetMetadata),
     Vault(VaultHandleInfo),
+    ProductValidation(ProductDraftValidationResult),
+    OcrReview(OcrReviewResult),
+    NlFilter(NlFilterResult),
 }
 
 pub struct WindowsNativeRuntime {
@@ -148,6 +159,18 @@ impl WindowsNativeRuntime {
                 self.require_cap("zaiko:allow-credential-handle")?;
                 let info = self.vault.store_secret(&slot, &secret)?;
                 Ok(WindowsTypedIpcResponse::Vault(info))
+            }
+            WindowsTypedIpcCommand::ValidateProductDraft(draft) => {
+                self.require_cap("zaiko:allow-local-db-repository")?;
+                Ok(WindowsTypedIpcResponse::ProductValidation(validate_product_draft(&draft)))
+            }
+            WindowsTypedIpcCommand::ExtractOcrDocument { raw_text, catalog } => {
+                self.require_cap("zaiko:allow-local-db-repository")?;
+                Ok(WindowsTypedIpcResponse::OcrReview(extract_ocr_document_candidates(&raw_text, &catalog)))
+            }
+            WindowsTypedIpcCommand::TranslateNlQuery { query } => {
+                self.require_cap("zaiko:allow-local-db-repository")?;
+                Ok(WindowsTypedIpcResponse::NlFilter(translate_nl_stock_query(&query)))
             }
         }
     }
