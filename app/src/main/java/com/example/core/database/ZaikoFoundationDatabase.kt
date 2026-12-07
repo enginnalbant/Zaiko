@@ -176,7 +176,11 @@ interface FoundationDao {
         AppAssetEntity::class,
         AppAssetVersionEntity::class,
         AppScreenRegistryEntity::class,
-        AppWorkflowDefinitionEntity::class
+        AppWorkflowDefinitionEntity::class,
+        ProductIdentifierEntity::class,
+        AttributeDefinitionEntity::class,
+        StockSavedViewEntity::class,
+        MovementDraftEntity::class
     ],
     version = ZaikoFoundationDatabase.CURRENT_SCHEMA_VERSION,
     exportSchema = false
@@ -185,10 +189,11 @@ abstract class ZaikoFoundationDatabase : RoomDatabase() {
     abstract fun foundationDao(): FoundationDao
     abstract fun inventoryDao(): InventoryDao
     abstract fun appGraphAndAssetDao(): AppGraphAndAssetDao
+    abstract fun inventoryExpansionDao(): InventoryExpansionDao
 
     companion object {
         const val DATABASE_NAME = "zaiko_foundation.db"
-        const val CURRENT_SCHEMA_VERSION = 4
+        const val CURRENT_SCHEMA_VERSION = 5
 
         val ALLOWED_PHASE1_TABLES = setOf(
             "schema_metadata",
@@ -222,8 +227,16 @@ abstract class ZaikoFoundationDatabase : RoomDatabase() {
             "app_workflow_definition"
         )
 
+        val ALLOWED_INVENTORY_EXPANSION_V5_TABLES = setOf(
+            "inv_product_identifier",
+            "inv_attribute_definition",
+            "inv_stock_saved_view",
+            "inv_movement_draft"
+        )
+
         val ALLOWED_ALL_REGISTERED_TABLES = ALLOWED_CORE_TABLES +
             ALLOWED_INVENTORY_TABLES +
-            ALLOWED_INFRASTRUCTURE_V4_TABLES
+            ALLOWED_INFRASTRUCTURE_V4_TABLES +
+            ALLOWED_INVENTORY_EXPANSION_V5_TABLES
     }
 }

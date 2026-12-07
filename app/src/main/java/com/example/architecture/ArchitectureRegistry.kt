@@ -126,7 +126,8 @@ class ArchitectureValidator(
             "DisplayP3AndOledThemeEngine",
             "HighFpsAndChoreographyEngine",
             "Systems11To21SharedEngines",
-            "SmartBarcodeAndHardwareKeyEngine"
+            "SmartBarcodeAndHardwareKeyEngine",
+            "InventoryExpansionEngines"
         ),
         allowedDatabaseTables = ZaikoFoundationDatabase.ALLOWED_ALL_REGISTERED_TABLES,
         databaseSchemaVersion = ZaikoFoundationDatabase.CURRENT_SCHEMA_VERSION,

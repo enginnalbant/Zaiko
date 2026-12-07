@@ -468,7 +468,83 @@ class MigrationRegistry(
             }
         }
 
-        fun defaultMigrations(): List<Migration> = listOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+        val MIGRATION_4_5: Migration = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `inv_product_identifier` (
+                        `identifierId` TEXT NOT NULL,
+                        `partId` TEXT NOT NULL,
+                        `identifierType` TEXT NOT NULL,
+                        `rawValue` TEXT NOT NULL,
+                        `normalizedValue` TEXT NOT NULL,
+                        `supplierId` TEXT,
+                        `isPrimary` INTEGER NOT NULL,
+                        `status` TEXT NOT NULL,
+                        `createdAtMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`identifierId`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_inv_product_identifier_partId` ON `inv_product_identifier` (`partId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_inv_product_identifier_normalizedValue` ON `inv_product_identifier` (`normalizedValue`)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `inv_attribute_definition` (
+                        `attributeKey` TEXT NOT NULL,
+                        `labelTr` TEXT NOT NULL,
+                        `dataType` TEXT NOT NULL,
+                        `unit` TEXT NOT NULL,
+                        `allowedValuesJson` TEXT NOT NULL,
+                        `categoryCode` TEXT,
+                        `required` INTEGER NOT NULL,
+                        `createdAtMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`attributeKey`)
+                    )
+                    """.trimIndent()
+                )
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `inv_stock_saved_view` (
+                        `viewId` TEXT NOT NULL,
+                        `ownerUserId` TEXT NOT NULL,
+                        `scope` TEXT NOT NULL,
+                        `nameTr` TEXT NOT NULL,
+                        `filtersJson` TEXT NOT NULL,
+                        `sortJson` TEXT NOT NULL,
+                        `columnsJson` TEXT NOT NULL,
+                        `updatedAtMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`viewId`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_inv_stock_saved_view_scope` ON `inv_stock_saved_view` (`scope`)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `inv_movement_draft` (
+                        `draftId` TEXT NOT NULL,
+                        `movementType` TEXT NOT NULL,
+                        `sourceLocationId` TEXT,
+                        `destinationLocationId` TEXT,
+                        `referenceNo` TEXT NOT NULL,
+                        `reason` TEXT NOT NULL,
+                        `linesJson` TEXT NOT NULL,
+                        `status` TEXT NOT NULL,
+                        `idempotencyKey` TEXT,
+                        `createdAtMs` INTEGER NOT NULL,
+                        `updatedAtMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`draftId`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_inv_movement_draft_status` ON `inv_movement_draft` (`status`)")
+            }
+        }
+
+        fun defaultMigrations(): List<Migration> = listOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
 
         fun withDefaultMigrations(): MigrationRegistry = MigrationRegistry(defaultMigrations())
     }

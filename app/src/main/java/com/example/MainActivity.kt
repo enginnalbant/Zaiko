@@ -88,7 +88,8 @@ private enum class FullScreenToolOverlay {
     AI_MODEL_AND_PERFORMANCE,
     DATABASE_AND_GRAPH_CONTROL,
     MULTIPLATFORM_STUDIO,
-    SYSTEMS_11_21_HUB
+    SYSTEMS_11_21_HUB,
+    INVENTORY_EXPANSION_HUB
 }
 
 /**
@@ -276,6 +277,20 @@ private fun ZaikoAppRoot(
                 )
             }
 
+            FullScreenToolOverlay.INVENTORY_EXPANSION_HUB -> {
+                com.example.features.inventory.presentation.InventoryExpansionHubScreen(
+                    existingCatalog = inventoryState.products.map { item ->
+                        com.example.core.inventory.ExistingCatalogSummary(
+                            partId = item.partId,
+                            sku = item.sku,
+                            name = item.name,
+                            primaryBarcode = item.primaryBarcode
+                        )
+                    },
+                    onBack = { activeOverlay = FullScreenToolOverlay.NONE }
+                )
+            }
+
             FullScreenToolOverlay.CORE_INFRASTRUCTURE_CONSOLE -> {
                 val foundationViewModel: FoundationViewModel = viewModel(
                     factory = FoundationViewModel.Factory(container)
@@ -394,6 +409,7 @@ private fun ZaikoAppRoot(
                                             onOpenDesignGallery = { activeOverlay = FullScreenToolOverlay.DESIGN_SYSTEM_GALLERY },
                                             onOpenMultiPlatformStudio = { activeOverlay = FullScreenToolOverlay.MULTIPLATFORM_STUDIO },
                                             onOpenSystems11To21Hub = { activeOverlay = FullScreenToolOverlay.SYSTEMS_11_21_HUB },
+                                            onOpenInventoryExpansionHub = { activeOverlay = FullScreenToolOverlay.INVENTORY_EXPANSION_HUB },
                                             onOpenCoreConsole = { activeOverlay = FullScreenToolOverlay.CORE_INFRASTRUCTURE_CONSOLE }
                                         )
                                     }
@@ -555,6 +571,7 @@ private fun MoreMenuScreen(
     onOpenDesignGallery: () -> Unit,
     onOpenMultiPlatformStudio: () -> Unit,
     onOpenSystems11To21Hub: () -> Unit,
+    onOpenInventoryExpansionHub: () -> Unit,
     onOpenCoreConsole: () -> Unit
 ) {
     val tokens = ZaikoThemeAccess.tokens
@@ -683,6 +700,13 @@ private fun MoreMenuScreen(
                             onClick = onOpenSystems11To21Hub,
                             variant = ZaikoButtonVariant.PRIMARY,
                             leadingIcon = ZaikoIcons.Barcode,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        ZaikoButton(
+                            text = "Gelişmiş Stok, Toplu Excel & Belge OCR Merkezi",
+                            onClick = onOpenInventoryExpansionHub,
+                            variant = ZaikoButtonVariant.PRIMARY,
+                            leadingIcon = ZaikoIcons.Inventory,
                             modifier = Modifier.fillMaxWidth()
                         )
                         ZaikoButton(
