@@ -2422,6 +2422,62 @@ export const ZaikoMultiPlatformWorkspace: React.FC<{
         </div>
       )}
 
+      {/* Inventory Expansion Modals (Workstreams A–F) */}
+      {expansionModal?.kind === 'BULK_INTAKE' && (
+        <BulkIntakeWizardModal
+          apiBaseUrl={coordinator.getApiBaseUrl()}
+          products={products}
+          categories={snap?.categories || []}
+          locations={snap?.locations || []}
+          onClose={() => setExpansionModal(null)}
+          onSuccessRefresh={(msg) => {
+            coordinator.refreshFromServer().catch(() => {});
+            triggerToast(msg);
+          }}
+        />
+      )}
+      {expansionModal?.kind === 'SINGLE_ITEM_WIZARD' && (
+        <SingleItemCreationWizardModal
+          apiBaseUrl={coordinator.getApiBaseUrl()}
+          products={products}
+          categories={snap?.categories || []}
+          locations={snap?.locations || []}
+          onClose={() => setExpansionModal(null)}
+          onSuccessRefresh={(msg) => {
+            coordinator.refreshFromServer().catch(() => {});
+            triggerToast(msg);
+          }}
+          onOpenOpeningStock={(partId) =>
+            setExpansionModal({ kind: 'UNIFIED_MOVEMENT', partId, movementType: 'OPENING_BALANCE' })
+          }
+        />
+      )}
+      {expansionModal?.kind === 'RICH_DETAIL' && expansionModal.partId && (
+        <RichProductDetailModal
+          apiBaseUrl={coordinator.getApiBaseUrl()}
+          partId={expansionModal.partId}
+          onClose={() => setExpansionModal(null)}
+          onOpenMovementWizard={(partId, movementType) =>
+            setExpansionModal({ kind: 'UNIFIED_MOVEMENT', partId, movementType: movementType || 'STOCK_RECEIPT' })
+          }
+        />
+      )}
+      {expansionModal?.kind === 'UNIFIED_MOVEMENT' && (
+        <UnifiedMovementAndOcrModal
+          apiBaseUrl={coordinator.getApiBaseUrl()}
+          products={products}
+          categories={snap?.categories || []}
+          locations={snap?.locations || []}
+          initialPartId={expansionModal.partId}
+          initialMovementType={expansionModal.movementType}
+          onClose={() => setExpansionModal(null)}
+          onSuccessRefresh={(msg) => {
+            coordinator.refreshFromServer().catch(() => {});
+            triggerToast(msg);
+          }}
+        />
+      )}
+
       {/* Choreographed Approval Stamp Toast */}
       {approvalToast && (
         <div className="zk-approval-toast" role="status">
