@@ -24,7 +24,11 @@
     "build:web:production": "npm --workspace @zaiko/web run build",
     "build:web:export": "node scripts/release/build-all.mjs",
     "build:html:preview": "node scripts/release/build-all.mjs",
+    "build:android:release": "gradle :app:assembleRelease",
     "build:windows": "npm --workspace @zaiko/windows run build",
+    "build:windows:release": "npm --workspace @zaiko/windows run build && cargo build --manifest-path apps/windows/src-tauri/Cargo.toml --release --target x86_64-pc-windows-gnu",
+    "verify:android:release": "gradle :app:testDebugUnitTest :app:assembleDebug",
+    "verify:windows:installer": "cargo test --manifest-path apps/windows/src-tauri/Cargo.toml && test -f apps/windows/src-tauri/target/x86_64-pc-windows-gnu/release/zaiko-windows.exe && test -f apps/windows/installer/zaiko-setup.iss",
     "verify:web:production": "node scripts/release/build-all.mjs",
     "verify:release:all": "node scripts/release/build-all.mjs"
   },

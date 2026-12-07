@@ -112,6 +112,9 @@ export const ZaikoMultiPlatformWorkspace: React.FC<{
   const [categoryFilter, setCategoryFilter] = useState<string>('ALL');
   const [sortBy, setSortBy] = useState<'sku_asc' | 'avail_asc' | 'avail_desc' | 'value_desc'>('sku_asc');
   const [savedViews, setSavedViews] = useState<any[]>([]);
+  const [aiInsights, setAiInsights] = useState<any>(null);
+  const [pageSize, setPageSize] = useState<number>(25);
+  const [pageIndex, setPageIndex] = useState<number>(0);
   const [selectedPartIds, setSelectedPartIds] = useState<string[]>([]);
   const [bulkTagInput, setBulkTagInput] = useState('');
   const [hiddenCols, setHiddenCols] = useState<Record<string, boolean>>({});
@@ -290,8 +293,14 @@ export const ZaikoMultiPlatformWorkspace: React.FC<{
           if (d?.views) setSavedViews(d.views);
         })
         .catch(() => {});
+      fetch(`${coordinator.getApiBaseUrl()}/v1/inventory/ai-insights`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (d) setAiInsights(d);
+        })
+        .catch(() => {});
     }
-  }, [activeRoute, coordinator]);
+  }, [activeRoute, coordinator, coordinator.snapshot?.cursor]);
 
   const nlSearchTranslation = useMemo(
     () => (searchQuery.trim() ? translateNaturalLanguageStockQuery(searchQuery) : null),
@@ -330,6 +339,21 @@ export const ZaikoMultiPlatformWorkspace: React.FC<{
       return String(a.sku || '').localeCompare(String(b.sku || ''));
     });
   }, [products, searchQuery, statusFilter, categoryFilter, nlSearchTranslation, snap?.categories, sortBy]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredProducts.length / pageSize));
+  const safePageIndex = Math.min(pageIndex, totalPages - 1);
+  const pagedProducts = useMemo(
+    () => filteredProducts.slice(safePageIndex * pageSize, (safePageIndex + 1) * pageSize),
+    [filteredProducts, safePageIndex, pageSize]
+  );
+
+  const exportCsvHref = useMemo(() => {
+    const params = new URLSearchParams();
+    if (searchQuery.trim()) params.set('q', searchQuery.trim());
+    if (statusFilter) params.set('statusFilter', statusFilter);
+    const qs = params.toString();
+    return `${coordinator.getApiBaseUrl()}/v1/stock-items/export.csv${qs ? `?${qs}` : ''}`;
+  }, [coordinator, searchQuery, statusFilter]);
 
   const selectedProduct = useMemo(
     () => products.find((p) => p.partId === selectedPartId) || filteredProducts[0] || products[0] || null,
@@ -1143,7 +1167,14 @@ export const ZaikoMultiPlatformWorkspace: React.FC<{
                             className="zk-btn sm ghost"
                             onClick={() => setHiddenCols((prev) => ({ ...prev, incoming: !prev.incoming }))}
                           >
-                            {hiddenCols.incoming ? '+ Yoldaki Sütunu' : '✓ Yoldaki'}
+                            {hiddenCols.incoming ? '+ Yoldaki' : '✓ Yoldaki'}
+                          </button>
+                          <button
+                            type="button"
+                            className="zk-btn sm ghost"
+                            onClick={() => setHiddenCols((prev) => ({ ...prev, unitCost: !prev.unitCost }))}
+                          >
+                            {hiddenCols.unitCost ? '+ Birim Maliyet' : '✓ Birim Maliyet'}
                           </button>
                           <button
                             type="button"
@@ -1152,6 +1183,15 @@ export const ZaikoMultiPlatformWorkspace: React.FC<{
                           >
                             Yoğunluk: {density === 'compact' ? 'Kompakt' : 'Rahat'}
                           </button>
+                          <a
+                            id="btn-export-stock-csv"
+                            href={exportCsvHref}
+                            download="zaiko-stok-listesi.csv"
+                            className="zk-btn sm ghost"
+                            style={{ textDecoration: 'none' }}
+                          >
+                            Listeyi Dışa Aktar (.csv)
+                          </a>
                         </div>
 
                         {nlSearchTranslation && (nlSearchTranslation.filters?.statusFilter || nlSearchTranslation.filters?.categoryCode) && (
@@ -1199,7 +1239,10 @@ export const ZaikoMultiPlatformWorkspace: React.FC<{
                           <button
                             type="button"
                             className={`zk-chip ${statusFilter === null ? 'active' : ''}`}
-                            onClick={() => setStatusFilter(null)}
+                            onClick={() => {
+                              setStatusFilter(null);
+                              setPageIndex(0);
+                            }}
                           >
                             Tümü ({products.length})
                           </button>
@@ -1208,17 +1251,80 @@ export const ZaikoMultiPlatformWorkspace: React.FC<{
                               key={st}
                               type="button"
                               className={`zk-chip ${statusFilter === st ? 'active' : ''}`}
-                              onClick={() => setStatusFilter(statusFilter === st ? null : st)}
+                              onClick={() => {
+                                setStatusFilter(statusFilter === st ? null : st);
+                                setPageIndex(0);
+                              }}
                             >
                               {StockStatusLabelsTr[st]}
                             </button>
                           ))}
                         </div>
+
+                        {Array.isArray(aiInsights?.insights) && aiInsights.insights.length > 0 && (
+                          <div
+                            id="inventory-ai-insights-banner"
+                            style={{
+                              display: 'grid',
+                              gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))',
+                              gap: 10,
+                              paddingTop: 4
+                            }}
+                          >
+                            {aiInsights.insights.map((ins: any) => (
+                              <div
+                                key={ins.id}
+                                style={{
+                                  padding: '10px 12px',
+                                  borderRadius: 8,
+                                  border:
+                                    ins.severity === 'CRITICAL'
+                                      ? '1px solid var(--zk-danger)'
+                                      : '1px solid var(--zk-warning)',
+                                  background: 'var(--zk-bg-elevated)',
+                                  display: 'flex',
+                                  flexDirection: 'column',
+                                  gap: 6
+                                }}
+                              >
+                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                                  <span className={`zk-badge ${ins.isDeterministicRule ? 'critical' : 'warning'}`}>
+                                    {ins.isDeterministicRule ? 'Deterministik Kural' : 'AI Önerisi'}
+                                  </span>
+                                  <span style={{ fontSize: '0.7rem', color: 'var(--zk-text-muted)' }}>
+                                    Kanıt: {(ins.evidenceUris || []).length} URI •{' '}
+                                    {ins.dataTimestamp ? new Date(ins.dataTimestamp).toLocaleTimeString('tr-TR') : ''}
+                                  </span>
+                                </div>
+                                <strong style={{ fontSize: '0.84rem' }}>{ins.titleTr}</strong>
+                                <div style={{ fontSize: '0.76rem', color: 'var(--zk-text-secondary)' }}>{ins.summaryTr}</div>
+                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                                  <span className="zk-mono" style={{ fontSize: '0.68rem', color: 'var(--zk-text-muted)' }}>
+                                    {(ins.evidenceUris || []).slice(0, 2).join(' · ')}
+                                  </span>
+                                  {ins.suggestedFilter?.statusFilter && (
+                                    <button
+                                      type="button"
+                                      className="zk-btn sm ghost"
+                                      onClick={() => {
+                                        setStatusFilter(ins.suggestedFilter.statusFilter);
+                                        setPageIndex(0);
+                                        triggerToast(`Öneri filtresi uygulandı: ${ins.titleTr}`);
+                                      }}
+                                    >
+                                      Filtreyi Uygula
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
                       </section>
 
                       {viewportProfile.inventoryLayout === 'MOBILE_CARDS' ? (
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                          {filteredProducts.map((p) => (
+                          {pagedProducts.map((p) => (
                             <div
                               key={p.partId}
                               className="zk-card interactive"
@@ -1258,13 +1364,13 @@ export const ZaikoMultiPlatformWorkspace: React.FC<{
                                 <th>Kategori</th>
                                 <th>Kullanılabilir (Salt Okunur)</th>
                                 {!hiddenCols.incoming && <th>Yoldaki</th>}
-                                <th>Birim Maliyet</th>
+                                {!hiddenCols.unitCost && <th>Birim Maliyet</th>}
                                 <th>Durum</th>
                                 <th>Hızlı İşlem</th>
                               </tr>
                             </thead>
                             <tbody>
-                              {filteredProducts.map((p) => {
+                              {pagedProducts.map((p) => {
                                 const flashed =
                                   coordinator.lastFlashedProductId?.partId === p.partId
                                     ? coordinator.lastFlashedProductId.direction === 'out'
@@ -1317,7 +1423,9 @@ export const ZaikoMultiPlatformWorkspace: React.FC<{
                                         {p.incomingMilli > 0 ? FixedQuantity.formatWithUnit(p.incomingMilli, p.unitSymbol) : '—'}
                                       </td>
                                     )}
-                                    <td data-numeric="true">{MinorMoney.format(p.referenceUnitCostMinor, p.currencyCode)}</td>
+                                    {!hiddenCols.unitCost && (
+                                      <td data-numeric="true">{MinorMoney.format(p.referenceUnitCostMinor, p.currencyCode)}</td>
+                                    )}
                                     <td>
                                       <span className={`zk-badge ${String(p.status).toLowerCase()}`}>
                                         {StockStatusLabelsTr[p.status as keyof typeof StockStatusLabelsTr] || p.status}
@@ -1363,6 +1471,65 @@ export const ZaikoMultiPlatformWorkspace: React.FC<{
                           </table>
                         </div>
                       )}
+
+                      <div
+                        className="zk-card"
+                        style={{
+                          padding: '8px 12px',
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          flexWrap: 'wrap',
+                          gap: 10,
+                          fontSize: '0.8rem'
+                        }}
+                      >
+                        <span style={{ color: 'var(--zk-text-secondary)' }}>
+                          Toplam <strong>{filteredProducts.length}</strong> kayıt • Gösterilen:{' '}
+                          <strong>
+                            {filteredProducts.length === 0 ? 0 : safePageIndex * pageSize + 1}–
+                            {Math.min((safePageIndex + 1) * pageSize, filteredProducts.length)}
+                          </strong>
+                        </span>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                          <label style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'var(--zk-text-secondary)' }}>
+                            Sayfa Boyutu:
+                            <select
+                              aria-label="Sayfa Boyutu"
+                              className="zk-select"
+                              style={{ width: 'auto', padding: '3px 8px' }}
+                              value={pageSize}
+                              onChange={(e) => {
+                                setPageSize(Number(e.target.value));
+                                setPageIndex(0);
+                              }}
+                            >
+                              <option value={25}>25</option>
+                              <option value={50}>50</option>
+                              <option value={100}>100</option>
+                            </select>
+                          </label>
+                          <button
+                            type="button"
+                            className="zk-btn sm ghost"
+                            disabled={safePageIndex <= 0}
+                            onClick={() => setPageIndex(Math.max(0, safePageIndex - 1))}
+                          >
+                            Önceki
+                          </button>
+                          <span className="zk-mono">
+                            {safePageIndex + 1} / {totalPages}
+                          </span>
+                          <button
+                            type="button"
+                            className="zk-btn sm ghost"
+                            disabled={safePageIndex >= totalPages - 1}
+                            onClick={() => setPageIndex(Math.min(totalPages - 1, safePageIndex + 1))}
+                          >
+                            Sonraki
+                          </button>
+                        </div>
+                      </div>
                     </>
                   )}
 

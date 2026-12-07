@@ -230,7 +230,7 @@ export function extractZipEntriesSafe(buffer) {
   return files;
 }
 
-function buildWorksheetXml(rows, { freezeHeader = true, autoFilterCols = 0 } = {}) {
+function buildWorksheetXml(rows, { freezeHeader = true, autoFilterCols = 0, dataValidations = [] } = {}) {
   const sheetViews = freezeHeader
     ? `<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>`
     : `<sheetViews><sheetView workbookViewId="0"/></sheetViews>`;
@@ -248,14 +248,70 @@ function buildWorksheetXml(rows, { freezeHeader = true, autoFilterCols = 0 } = {
     ? `<autoFilter ref="A1:${colIndexToLetter(autoFilterCols - 1)}1"/>`
     : '';
 
+  const dvXml = dataValidations.length > 0
+    ? `<dataValidations count="${dataValidations.length}">` +
+      dataValidations.map((dv) =>
+        `<dataValidation type="list" allowBlank="1" showInputMessage="1" showErrorMessage="1" sqref="${dv.sqref}">` +
+        `<formula1>${xmlEscape(dv.formula)}</formula1></dataValidation>`
+      ).join('') +
+      `</dataValidations>`
+    : '';
+
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
     `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">` +
-    `${sheetViews}<sheetData>${rowXml}</sheetData>${filterXml}</worksheet>`;
+    `${sheetViews}<sheetData>${rowXml}</sheetData>${filterXml}${dvXml}</worksheet>`;
+}
+
+/**
+ * Workstream B (Section 6.4): Safely extract and magic-byte-validate a ZIP archive of product images.
+ * Enforces path-traversal, zip-bomb, duplicate-filename, and PNG/JPEG/WEBP magic-byte verification.
+ */
+export function extractImageArchiveSafe(zipBuffer) {
+  const filesMap = extractZipEntriesSafe(zipBuffer);
+  const images = [];
+  const rejected = [];
+  const seenNames = new Set();
+  const duplicates = [];
+
+  for (const [entryPath, data] of filesMap.entries()) {
+    if (entryPath.startsWith('__MACOSX/') || entryPath.endsWith('/')) continue;
+    const baseName = entryPath.split('/').pop() || entryPath;
+    if (!baseName || baseName.startsWith('.')) continue;
+
+    const lower = baseName.toLowerCase();
+    if (seenNames.has(lower)) {
+      duplicates.push(baseName);
+      continue;
+    }
+    seenNames.add(lower);
+
+    let mimeType = null;
+    if (data.length >= 8 && data[0] === 0x89 && data[1] === 0x50 && data[2] === 0x4e && data[3] === 0x47) {
+      mimeType = 'image/png';
+    } else if (data.length >= 3 && data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff) {
+      mimeType = 'image/jpeg';
+    } else if (data.length >= 12 && data.subarray(0, 4).toString('ascii') === 'RIFF' && data.subarray(8, 12).toString('ascii') === 'WEBP') {
+      mimeType = 'image/webp';
+    }
+
+    if (!mimeType) {
+      rejected.push({ fileName: baseName, code: 'INVALID_IMAGE_SIGNATURE', messageTr: `Geçersiz görsel imzası: ${baseName}` });
+      continue;
+    }
+    if (data.length > 10 * 1024 * 1024) {
+      rejected.push({ fileName: baseName, code: 'IMAGE_TOO_LARGE', messageTr: `Görsel 10 MB sınırını aşıyor: ${baseName}` });
+      continue;
+    }
+
+    images.push({ fileName: baseName, mimeType, byteSize: data.length, buffer: data });
+  }
+
+  return { images, rejected, duplicates };
 }
 
 /**
  * Workstream B (Section 6): Generate downloadable, versioned, 5-sheet Turkish .xlsx template
- * strictly derived from PRODUCT_CATALOG_SCHEMA & OPENING_STOCK_SCHEMA.
+ * strictly derived from PRODUCT_CATALOG_SCHEMA & OPENING_STOCK_SCHEMA with OOXML dropdown validations.
  */
 export function generateZaikoImportTemplateXlsx({ generatedAt = new Date().toISOString() } = {}) {
   const instructionsRows = [
@@ -293,10 +349,22 @@ export function generateZaikoImportTemplateXlsx({ generatedAt = new Date().toISO
     ])
   ];
 
+  const unitRange = `'Listeler'!$A$2:$A$${REGISTERED_UNIT_CODES.length + 1}`;
+  const catalogValidations = [
+    { sqref: 'J2:J1000', formula: unitRange },
+    { sqref: 'K2:K1000', formula: unitRange },
+    { sqref: 'M2:M1000', formula: unitRange },
+    { sqref: 'U2:U1000', formula: `'Listeler'!$B$2:$B$7` },
+    { sqref: 'Y2:Y1000', formula: `'Listeler'!$C$2:$C$3` }
+  ];
+  const openingValidations = [
+    { sqref: 'D2:D1000', formula: unitRange }
+  ];
+
   const sheets = [
     { name: 'Nasıl Kullanılır', xml: buildWorksheetXml(instructionsRows, { freezeHeader: false }) },
-    { name: 'Stok Kartları', xml: buildWorksheetXml(catalogRows, { freezeHeader: true, autoFilterCols: catalogHeaders.length }) },
-    { name: 'Açılış Stokları', xml: buildWorksheetXml(openingRows, { freezeHeader: true, autoFilterCols: openingHeaders.length }) },
+    { name: 'Stok Kartları', xml: buildWorksheetXml(catalogRows, { freezeHeader: true, autoFilterCols: catalogHeaders.length, dataValidations: catalogValidations }) },
+    { name: 'Açılış Stokları', xml: buildWorksheetXml(openingRows, { freezeHeader: true, autoFilterCols: openingHeaders.length, dataValidations: openingValidations }) },
     { name: 'Alan Sözlüğü', xml: buildWorksheetXml(dictionaryRows, { freezeHeader: true, autoFilterCols: 7 }) },
     { name: 'Listeler', xml: buildWorksheetXml(listsRows, { freezeHeader: true, autoFilterCols: 3 }) }
   ];

@@ -118,9 +118,11 @@ export function createZaikoServer({ store = new ZaikoCentralDualStore(), corsOri
             release: '1.0.0',
             apiCompatibility: { minimum: '1', maximum: '1' },
             syncProtocol: 1,
-            applicationSchema: 2,
-            aiSchema: 2,
-            systems: [11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21]
+            applicationSchema: 3,
+            androidRoomSchema: 5,
+            aiSchema: 3,
+            systems: [11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21],
+            inventoryExpansionWorkstreams: ['A', 'B', 'C', 'D', 'E', 'F']
           },
           correlationId
         );
@@ -407,7 +409,77 @@ export function createZaikoServer({ store = new ZaikoCentralDualStore(), corsOri
         return sendJson(res, 200, systems.evaluateInvoiceMatch(body), correlationId);
       }
 
-      // ==================== INVENTORY EXPANSION (WORKSTREAMS A–F) ====================
+      // ==================== SECTION 29 COMPLETENESS ROUTES (CALENDAR/TASK/JOURNAL/STOCK/RFQ/PO) ====================
+      const calPatch = /^\/v1\/calendar\/events\/([^/]+)$/.exec(pathname);
+      if (req.method === 'PATCH' && calPatch) {
+        const body = await readJsonBody(req);
+        const out = systems.updateCalendarEvent(decodeURIComponent(calPatch[1]), body);
+        return sendJson(res, out.httpStatus || 200, out, correlationId);
+      }
+      const tskAssign = /^\/v1\/tasks\/([^/]+)\/assign$/.exec(pathname);
+      if (req.method === 'POST' && tskAssign) {
+        const body = await readJsonBody(req);
+        const out = systems.assignTask(decodeURIComponent(tskAssign[1]), body);
+        return sendJson(res, out.httpStatus || 200, out, correlationId);
+      }
+      const jrnVal = /^\/v1\/accounting\/journals\/([^/]+)\/validate$/.exec(pathname);
+      if (req.method === 'POST' && jrnVal) {
+        const out = systems.validateJournalById(decodeURIComponent(jrnVal[1]));
+        return sendJson(res, out.httpStatus || 200, out, correlationId);
+      }
+      const directStock = /^\/v1\/inventory\/stock\/(receive|issue|transfer)$/.exec(pathname);
+      if (req.method === 'POST' && directStock) {
+        const role = req.headers['x-actor-role'] || 'Owner';
+        const perm = invExp.checkPermission(role, 'inventory.stock.movement.post');
+        if (!perm.ok) return sendJson(res, 403, perm, correlationId);
+        const body = await readJsonBody(req);
+        const cmdMap = { receive: 'STOCK_RECEIPT', issue: 'STOCK_ISSUE', transfer: 'STOCK_TRANSFER' };
+        const syncRes = store.executeSyncCommand({
+          idempotencyKey: body.idempotencyKey || `direct_${directStock[1]}_${Date.now()}`,
+          deviceId: req.headers['x-device-id'] || 'srv_direct_api',
+          clientPlatform: req.headers['x-client-platform'] || 'WEB',
+          actorId: body.actorId || 'usr_operator',
+          aggregateType: 'product',
+          aggregateId: body.partId,
+          commandType: cmdMap[directStock[1]],
+          payload: {
+            partId: body.partId,
+            locationId: body.locationId || body.destinationLocationId || body.sourceLocationId || 'loc_main_wh',
+            sourceLocationId: body.sourceLocationId || 'loc_main_wh',
+            destinationLocationId: body.destinationLocationId || 'loc_a1',
+            quantityMilli: body.quantityMilli ?? Math.round(Number(body.quantity || 0) * 1000),
+            unitCostMinor: body.unitCostMinor ?? null,
+            reason: body.reason || `Doğrudan ${cmdMap[directStock[1]]} işlemi`
+          }
+        });
+        return sendJson(res, syncRes.outcome === 'ACCEPTED' ? 201 : (syncRes.httpStatus || 409), syncRes, correlationId);
+      }
+      if (req.method === 'POST' && pathname === '/v1/procurement/rfqs') {
+        const body = await readJsonBody(req);
+        const out = systems.createRfq(body);
+        return sendJson(res, out.httpStatus || 201, out, correlationId);
+      }
+      const poRel = /^\/v1\/procurement\/orders\/([^/]+)\/release$/.exec(pathname);
+      if (req.method === 'POST' && poRel) {
+        const body = await readJsonBody(req);
+        const out = systems.releasePurchaseOrder(decodeURIComponent(poRel[1]), {
+          actorId: body.actorId || 'usr_manager',
+          actorRole: req.headers['x-actor-role'] || body.actorRole || 'Manager'
+        });
+        return sendJson(res, out.httpStatus || 200, out, correlationId);
+      }
+
+      // ==================== INVENTORY EXPANSION (WORKSTREAMS A–F, RBAC ENFORCED) ====================
+      const actorRole = req.headers['x-actor-role'] || 'Owner';
+      const requireInvPerm = (permName) => {
+        const p = invExp.checkPermission(actorRole, permName);
+        if (!p.ok) {
+          sendJson(res, 403, p, correlationId);
+          return false;
+        }
+        return true;
+      };
+
       if (req.method === 'GET' && pathname === '/v1/inventory/import-templates') {
         const fmt = parsedUrl.searchParams.get('format');
         if (fmt === 'xlsx') {
@@ -423,6 +495,7 @@ export function createZaikoServer({ store = new ZaikoCentralDualStore(), corsOri
         return sendJson(res, 200, invExp.getImportTemplateMetadata(), correlationId);
       }
       if (req.method === 'POST' && pathname === '/v1/inventory/import-jobs') {
+        if (!requireInvPerm('inventory.product.import')) return;
         const body = await readJsonBody(req);
         try {
           return sendJson(res, 201, invExp.createImportJob(body), correlationId);
@@ -437,15 +510,35 @@ export function createZaikoServer({ store = new ZaikoCentralDualStore(), corsOri
       }
       const impMap = /^\/v1\/inventory\/import-jobs\/([^/]+)\/mapping$/.exec(pathname);
       if (req.method === 'POST' && impMap) {
+        if (!requireInvPerm('inventory.product.import')) return;
         const body = await readJsonBody(req);
         return sendJson(res, 200, invExp.updateImportMapping(decodeURIComponent(impMap[1]), body), correlationId);
       }
+      const impZip = /^\/v1\/inventory\/import-jobs\/([^/]+)\/images-zip$/.exec(pathname);
+      if (req.method === 'POST' && impZip) {
+        if (!requireInvPerm('inventory.product.media.upload')) return;
+        const body = await readJsonBody(req);
+        try {
+          const out = invExp.attachImportImageZip(decodeURIComponent(impZip[1]), body);
+          return sendJson(res, out.httpStatus || 200, out, correlationId);
+        } catch (e) {
+          return sendJson(res, 400, { error: { code: e.code || 'INVALID_ZIP', message: e.message, correlationId } }, correlationId);
+        }
+      }
       const impVal = /^\/v1\/inventory\/import-jobs\/([^/]+)\/validate$/.exec(pathname);
       if (req.method === 'POST' && impVal) {
+        if (!requireInvPerm('inventory.product.import')) return;
         return sendJson(res, 200, invExp.validateImportJob(decodeURIComponent(impVal[1])), correlationId);
+      }
+      const impCancel = /^\/v1\/inventory\/import-jobs\/([^/]+)\/cancel$/.exec(pathname);
+      if (req.method === 'POST' && impCancel) {
+        if (!requireInvPerm('inventory.product.import')) return;
+        const out = invExp.cancelImportJob(decodeURIComponent(impCancel[1]));
+        return sendJson(res, out.httpStatus || 200, out, correlationId);
       }
       const impCommit = /^\/v1\/inventory\/import-jobs\/([^/]+)\/(commit|retry)$/.exec(pathname);
       if (req.method === 'POST' && impCommit) {
+        if (!requireInvPerm('inventory.product.import')) return;
         const body = await readJsonBody(req);
         return sendJson(res, 200, invExp.commitImportJob(decodeURIComponent(impCommit[1]), body), correlationId);
       }
@@ -460,10 +553,24 @@ export function createZaikoServer({ store = new ZaikoCentralDualStore(), corsOri
         res.end(csv || '');
         return;
       }
+      const impResCsv = /^\/v1\/inventory\/import-jobs\/([^/]+)\/result-report\.csv$/.exec(pathname);
+      if (req.method === 'GET' && impResCsv) {
+        const csv = invExp.exportImportResultReportCsv(decodeURIComponent(impResCsv[1]));
+        res.writeHead(200, {
+          'Content-Type': 'text/csv; charset=utf-8',
+          'Content-Disposition': 'attachment; filename="zaiko-import-sonuclari.csv"',
+          'Access-Control-Allow-Origin': corsOrigin
+        });
+        res.end(csv || '');
+        return;
+      }
 
-      // Rich Products, Identifiers, Media, Attributes, Saved Views & NL Search
+      // Rich Products, Identifiers, Media CRUD, Attributes, Saved Views, Export & AI Insights
       if (req.method === 'GET' && pathname === '/v1/inventory/attribute-definitions') {
         return sendJson(res, 200, { definitions: invExp.listAttributeDefinitions() }, correlationId);
+      }
+      if (req.method === 'GET' && pathname === '/v1/inventory/ai-insights') {
+        return sendJson(res, 200, invExp.getInventoryAiInsights(), correlationId);
       }
       if (req.method === 'GET' && pathname === '/v1/products') {
         const q = parsedUrl.searchParams.get('q') || '';
@@ -472,11 +579,13 @@ export function createZaikoServer({ store = new ZaikoCentralDualStore(), corsOri
         return sendJson(res, 200, invExp.queryStockItemsWithNl({ q, statusFilter, categoryCode }), correlationId);
       }
       if (req.method === 'POST' && pathname === '/v1/products') {
+        if (!requireInvPerm('inventory.product.create')) return;
         const body = await readJsonBody(req);
         const out = invExp.createRichProduct(body, body.actorId);
         return sendJson(res, out.httpStatus || 201, out, correlationId);
       }
       if (req.method === 'POST' && pathname === '/v1/products/bulk-metadata') {
+        if (!requireInvPerm('inventory.product.update')) return;
         const body = await readJsonBody(req);
         return sendJson(res, 200, invExp.applyBulkMetadataUpdate(body), correlationId);
       }
@@ -486,6 +595,7 @@ export function createZaikoServer({ store = new ZaikoCentralDualStore(), corsOri
         return sendJson(res, detail ? 200 : 404, detail || { error: 'PRODUCT_NOT_FOUND' }, correlationId);
       }
       if (req.method === 'PATCH' && prodGet) {
+        if (!requireInvPerm('inventory.product.update')) return;
         const body = await readJsonBody(req);
         const out = invExp.patchProduct(decodeURIComponent(prodGet[1]), body, body.actorId);
         return sendJson(res, out.httpStatus || 200, out, correlationId);
@@ -500,16 +610,59 @@ export function createZaikoServer({ store = new ZaikoCentralDualStore(), corsOri
       }
       const prodIdAdd = /^\/v1\/products\/([^/]+)\/identifiers$/.exec(pathname);
       if (req.method === 'POST' && prodIdAdd) {
+        if (!requireInvPerm('inventory.product.update')) return;
         const body = await readJsonBody(req);
-        return sendJson(res, 201, invExp.addProductIdentifier(decodeURIComponent(prodIdAdd[1]), body), correlationId);
+        const out = invExp.addProductIdentifier(decodeURIComponent(prodIdAdd[1]), body);
+        return sendJson(res, out.httpStatus || 201, out, correlationId);
+      }
+      const prodMedItem = /^\/v1\/products\/([^/]+)\/media\/([^/]+)$/.exec(pathname);
+      if (prodMedItem) {
+        const pId = decodeURIComponent(prodMedItem[1]);
+        const mId = decodeURIComponent(prodMedItem[2]);
+        if (req.method === 'GET') {
+          const media = invExp.getProductMediaFile(pId, mId);
+          if (!media) return sendJson(res, 404, { error: 'MEDIA_NOT_FOUND' }, correlationId);
+          res.writeHead(200, {
+            'Content-Type': media.mimeType,
+            'Content-Disposition': `inline; filename="${media.fileName}"`,
+            'Access-Control-Allow-Origin': corsOrigin
+          });
+          res.end(media.buffer);
+          return;
+        }
+        if (req.method === 'PATCH') {
+          if (!requireInvPerm('inventory.product.media.upload')) return;
+          const body = await readJsonBody(req);
+          const out = invExp.updateProductMedia(pId, mId, body);
+          return sendJson(res, out.httpStatus || 200, out, correlationId);
+        }
+        if (req.method === 'DELETE') {
+          if (!requireInvPerm('inventory.product.media.upload')) return;
+          const out = invExp.deleteProductMedia(pId, mId);
+          return sendJson(res, out.httpStatus || 200, out, correlationId);
+        }
       }
       const prodMed = /^\/v1\/products\/([^/]+)\/media$/.exec(pathname);
       if (req.method === 'POST' && prodMed) {
+        if (!requireInvPerm('inventory.product.media.upload')) return;
         const body = await readJsonBody(req);
         const out = invExp.uploadProductMedia(decodeURIComponent(prodMed[1]), body);
         return sendJson(res, out.httpStatus || 201, out, correlationId);
       }
 
+      if (req.method === 'GET' && pathname === '/v1/stock-items/export.csv') {
+        const q = parsedUrl.searchParams.get('q') || '';
+        const statusFilter = parsedUrl.searchParams.get('status') || undefined;
+        const categoryCode = parsedUrl.searchParams.get('category') || undefined;
+        const csv = invExp.exportStockListCsv({ q, statusFilter, categoryCode });
+        res.writeHead(200, {
+          'Content-Type': 'text/csv; charset=utf-8',
+          'Content-Disposition': 'attachment; filename="zaiko-stok-listesi.csv"',
+          'Access-Control-Allow-Origin': corsOrigin
+        });
+        res.end(csv);
+        return;
+      }
       if (req.method === 'GET' && pathname === '/v1/stock-items') {
         const q = parsedUrl.searchParams.get('q') || '';
         const statusFilter = parsedUrl.searchParams.get('status') || undefined;
@@ -528,22 +681,42 @@ export function createZaikoServer({ store = new ZaikoCentralDualStore(), corsOri
         return sendJson(res, 200, invExp.deleteSavedView(decodeURIComponent(svDel[1])), correlationId);
       }
 
-      // Unified Movement Drafts, OCR Jobs & AI Suggestions
+      // Unified Movement Drafts, Approval Gate, Reversal, OCR Jobs & AI Suggestions
       if (req.method === 'POST' && pathname === '/v1/stock-movement-drafts') {
+        if (!requireInvPerm('inventory.stock.movement.create')) return;
         const body = await readJsonBody(req);
         return sendJson(res, 201, invExp.createMovementDraft(body), correlationId);
       }
       const mdVal = /^\/v1\/stock-movement-drafts\/([^/]+)\/validate$/.exec(pathname);
       if (req.method === 'POST' && mdVal) {
+        if (!requireInvPerm('inventory.stock.movement.create')) return;
         const out = invExp.validateMovementDraft(decodeURIComponent(mdVal[1]));
         return sendJson(res, out.httpStatus || 200, out, correlationId);
       }
+      const mdApprove = /^\/v1\/stock-movement-drafts\/([^/]+)\/approve$/.exec(pathname);
+      if (req.method === 'POST' && mdApprove) {
+        const body = await readJsonBody(req);
+        const out = invExp.approveMovementDraft(decodeURIComponent(mdApprove[1]), {
+          approverId: body.approverId || 'usr_manager',
+          approverRole: actorRole
+        });
+        return sendJson(res, out.httpStatus || 200, out, correlationId);
+      }
       if (req.method === 'POST' && pathname === '/v1/stock-movements/commit') {
+        if (!requireInvPerm('inventory.stock.movement.post')) return;
         const body = await readJsonBody(req);
         const out = invExp.commitMovementDraft(body.draftId, body);
         return sendJson(res, out.httpStatus || 200, out, correlationId);
       }
+      const movRev = /^\/v1\/stock-movements\/([^/]+)\/reverse$/.exec(pathname);
+      if (req.method === 'POST' && movRev) {
+        if (!requireInvPerm('inventory.stock.movement.approve')) return;
+        const body = await readJsonBody(req);
+        const out = invExp.reverseStockMovement(decodeURIComponent(movRev[1]), body);
+        return sendJson(res, out.httpStatus || 201, out, correlationId);
+      }
       if (req.method === 'POST' && pathname === '/v1/documents/ocr-jobs') {
+        if (!requireInvPerm('inventory.document.ocr')) return;
         const body = await readJsonBody(req);
         return sendJson(res, 201, invExp.createOcrJob(body), correlationId);
       }
@@ -558,6 +731,7 @@ export function createZaikoServer({ store = new ZaikoCentralDualStore(), corsOri
       }
       const sugRev = /^\/v1\/ai\/suggestions\/([^/]+)\/review$/.exec(pathname);
       if (req.method === 'POST' && sugRev) {
+        if (!requireInvPerm('inventory.ai.suggestions.review')) return;
         const body = await readJsonBody(req);
         return sendJson(res, 200, invExp.reviewAiSuggestion(decodeURIComponent(sugRev[1]), body), correlationId);
       }

@@ -1336,6 +1336,71 @@ export class Systems11To21Service {
     return { id, stockItemId: body.stockItemId, rawValue: body.rawValue, normalizedValue: norm };
   }
 
+  // ==================== SECTION 29 COMPLETENESS METHODS ====================
+  updateCalendarEvent(eventId, body) {
+    const existing = this.db.prepare('SELECT * FROM sys12_calendar_events WHERE id = ?').get(eventId);
+    if (!existing) return { ok: false, httpStatus: 404, code: 'EVENT_NOT_FOUND' };
+    this.db.prepare(`
+      UPDATE sys12_calendar_events SET
+        title = COALESCE(?, title),
+        start_local_date = COALESCE(?, start_local_date),
+        local_time = COALESCE(?, local_time),
+        start_at = COALESCE(?, start_at),
+        end_at = COALESCE(?, end_at),
+        version = version + 1
+      WHERE id = ?
+    `).run(body.title ?? null, body.startLocalDate ?? null, body.localTime ?? null, body.startAt ?? null, body.endAt ?? null, eventId);
+    this._recordAudit('calendar.event.updated.v1', body.actorId || 'usr_admin', 'CALENDAR_EVENT', eventId, body);
+    return { ok: true, httpStatus: 200, event: this.db.prepare('SELECT * FROM sys12_calendar_events WHERE id = ?').get(eventId) };
+  }
+
+  assignTask(taskId, { assigneeId, actorId = 'usr_admin' }) {
+    const existing = this.db.prepare('SELECT * FROM sys14_tasks WHERE id = ?').get(taskId);
+    if (!existing) return { ok: false, httpStatus: 404, code: 'TASK_NOT_FOUND' };
+    this.db.prepare('UPDATE sys14_tasks SET assignee_id = ?, version = version + 1, updated_at = ? WHERE id = ?')
+      .run(assigneeId || 'usr_operator', new Date().toISOString(), taskId);
+    this._recordAudit('task.assigned.v1', actorId, 'TASK', taskId, { previousAssignee: existing.assignee_id, assigneeId });
+    return { ok: true, httpStatus: 200, task: this.db.prepare('SELECT * FROM sys14_tasks WHERE id = ?').get(taskId) };
+  }
+
+  validateJournalById(journalId) {
+    const jrn = this.db.prepare('SELECT * FROM sys18_journal_entries WHERE id = ?').get(journalId);
+    if (!jrn) return { ok: false, httpStatus: 404, code: 'JOURNAL_NOT_FOUND' };
+    const lines = this.db.prepare('SELECT * FROM sys18_journal_lines WHERE journal_id = ?').all(journalId).map((l) => ({
+      accountId: l.account_id,
+      debitMinor: l.debit_minor,
+      creditMinor: l.credit_minor
+    }));
+    const period = this.db.prepare('SELECT status FROM sys18_accounting_periods WHERE id = ?').get(jrn.period_id);
+    const val = validateJournalEntry({ lines }, { periodStatus: period?.status || 'OPEN' });
+    return { ok: val.valid, httpStatus: val.valid ? 200 : 422, journalId, validation: val };
+  }
+
+  createRfq({ title, partId, quantity = 10, invitedSuppliers = [], deadlineAt, actorId = 'usr_buyer' }) {
+    const id = `rfq_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const nowIso = new Date().toISOString();
+    this._recordAudit('procurement.rfq.sent.v1', actorId, 'RFQ', id, { title, partId, quantity, invitedSuppliers, deadlineAt });
+    return { ok: true, httpStatus: 201, rfq: { id, title: title || 'Teklif Talebi', partId, quantity, invitedSuppliers, deadlineAt: deadlineAt || nowIso, status: 'SENT', createdAt: nowIso } };
+  }
+
+  releasePurchaseOrder(orderId, { actorId = 'usr_manager', actorRole = 'Manager' } = {}) {
+    const po = this.db.prepare('SELECT * FROM purchase_orders WHERE po_id = ?').get(orderId);
+    if (!po) return { ok: false, httpStatus: 404, code: 'PO_NOT_FOUND' };
+    const approval = validateProcurementApproval({
+      requesterId: po.created_by,
+      approverId: actorId,
+      approverRole: actorRole,
+      totalMinor: po.total_minor
+    });
+    if (!approval.allowed) {
+      return { ok: false, httpStatus: 403, code: 'APPROVAL_REJECTED', approval };
+    }
+    this.db.prepare(`UPDATE purchase_orders SET status = 'RELEASED', aggregate_version = aggregate_version + 1, updated_at_ms = ? WHERE po_id = ?`)
+      .run(Date.now(), orderId);
+    this._recordAudit('procurement.order.released.v1', actorId, 'PURCHASE_ORDER', orderId, { poNumber: po.po_number });
+    return { ok: true, httpStatus: 200, orderId, status: 'RELEASED' };
+  }
+
   getFullSystemsSnapshot(role = 'Owner') {
     const auditEvents = this.db.prepare('SELECT * FROM sys_audit_events ORDER BY created_at DESC LIMIT 25').all();
     return {

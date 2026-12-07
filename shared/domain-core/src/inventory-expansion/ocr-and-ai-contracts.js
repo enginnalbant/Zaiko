@@ -166,15 +166,23 @@ export function extractOcrDocumentCandidates({
 
   const rawLines = cleanText.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
   const extractedLines = [];
+  let currentPage = 1;
 
   rawLines.forEach((line, idx) => {
-    // Match structured line patterns like: "HID-040 | Hidrolik Pompa P40 | 12 ADET | 6850,00" or "SNS-010  8 adet"
+    const pageMarker = line.match(/^(?:---\s*)?(?:sayfa|page)\s*(\d+)(?:\s*---)?$/i);
+    if (pageMarker) {
+      currentPage = Math.max(1, Number(pageMarker[1]));
+      return;
+    }
+
+    // Match structured line patterns like: "HID-040 | Hidrolik Pompa P40 | 12 ADET | 6850,00" or "SNS-010  8,5 kg"
     const pipeParts = line.includes('|') ? line.split('|').map((p) => p.trim()) : null;
     let code = null;
     let desc = null;
     let qty = null;
     let unit = null;
     let unitCost = null;
+    let normalizationOp = 'none';
 
     if (pipeParts && pipeParts.length >= 2) {
       code = pipeParts[0] || null;
@@ -183,7 +191,10 @@ export function extractOcrDocumentCandidates({
         const qm = pipeParts[2].match(/^([0-9.,]+)\s*([A-Za-zğüşiöçĞÜŞİÖÇ]+)?$/);
         if (qm) {
           const parsedQ = parseLocaleDecimalStrict(qm[1]);
-          if (parsedQ.ok && !parsedQ.empty) qty = parsedQ.value;
+          if (parsedQ.ok && !parsedQ.empty) {
+            qty = parsedQ.value;
+            normalizationOp = qm[1].includes(',') ? 'tr_decimal_comma_to_number' : 'decimal_parse';
+          }
           unit = qm[2] ? qm[2].toUpperCase() : null;
         }
       }
@@ -193,15 +204,18 @@ export function extractOcrDocumentCandidates({
         if (parsedC.ok && !parsedC.empty) unitCost = parsedC.value;
       }
     } else {
-      const m = line.match(/^([A-Z0-9]{2,10}-[A-Z0-9-]{2,18}|\d{8,14})\s+(.+?)(?:\s+([0-9.,]+)\s*(ADET|KG|LT|M|RULO|KOLI|PAKET))?$/i);
+      const m = line.match(/^([A-Z0-9]{2,10}-[A-Z0-9-]{2,18}|\d{8,14})\s+(.+?)(?:\s+([0-9.,]+)\s*(ADET|AD|KG|G|LT|ML|M|CM|MM|RULO|KOLI|PAKET|SET))?$/i);
       if (m) {
         code = m[1].trim();
         desc = m[2].trim();
         if (m[3]) {
           const parsedQ = parseLocaleDecimalStrict(m[3]);
-          if (parsedQ.ok && !parsedQ.empty) qty = parsedQ.value;
+          if (parsedQ.ok && !parsedQ.empty) {
+            qty = parsedQ.value;
+            normalizationOp = m[3].includes(',') ? 'tr_decimal_comma_to_number' : 'decimal_parse';
+          }
         }
-        unit = m[4] ? m[4].toUpperCase() : null;
+        unit = m[4] ? (m[4].toUpperCase() === 'AD' ? 'ADET' : m[4].toUpperCase()) : null;
       }
     }
 
@@ -249,14 +263,15 @@ export function extractOcrDocumentCandidates({
 
     extractedLines.push({
       line_id: `ocr_line_${idx + 1}`,
-      page: 1,
-      bbox_or_line_ref: `page-1:line-${idx + 1}`,
+      page: currentPage,
+      bbox_or_line_ref: `page-${currentPage}:line-${idx + 1}`,
       raw_text: line,
       extracted_code: code,
       extracted_description: desc,
       extracted_quantity: qty,
       extracted_unit: unit,
       extracted_unit_cost_major: unitCost,
+      normalization_operation: normalizationOp,
       ocr_confidence: Number(baseOcrConfidence.toFixed(2)),
       ai_confidence: Number(aiConfidence.toFixed(2)),
       matched_product_id: matchedProductId,

@@ -364,5 +364,112 @@ paths:
       summary: Generate reviewable AI field suggestions stored strictly in AI database
       responses:
         '201': { description: Pending AI suggestions }
+  /v1/inventory/import-jobs/{jobId}/images-zip:
+    post:
+      operationId: attachImportImageZip
+      summary: Upload ZIP archive of product images with magic-byte and path-traversal guards
+      responses:
+        '200': { description: Validated image manifest and rejections }
+  /v1/inventory/import-jobs/{jobId}/cancel:
+    post:
+      operationId: cancelImportJob
+      summary: Cancel staged import job prior to completion
+      responses:
+        '200': { description: Job cancelled }
+  /v1/inventory/import-jobs/{jobId}/result-report.csv:
+    get:
+      operationId: downloadImportResultReportCsv
+      summary: Download row-level commit result report CSV
+      responses:
+        '200': { description: text/csv result report }
+  /v1/products/{partId}/media/{mediaId}:
+    get:
+      operationId: getProductMediaFile
+      summary: Retrieve stored product media binary
+      responses:
+        '200': { description: Verified binary asset }
+    patch:
+      operationId: updateProductMedia
+      summary: Set primary image, reorder displayOrder, or edit alt text
+      responses:
+        '200': { description: Updated media metadata }
+    delete:
+      operationId: deleteProductMedia
+      summary: Remove product media asset and file
+      responses:
+        '200': { description: Media deleted }
+  /v1/stock-items/export.csv:
+    get:
+      operationId: exportStockItemsCsv
+      summary: Export filtered stock list as UTF-8 BOM CSV
+      responses:
+        '200': { description: text/csv stock export }
+  /v1/inventory/ai-insights:
+    get:
+      operationId: getInventoryAiInsights
+      summary: Evidence-backed replenishment & anomaly insights with timestamps and deterministic/AI labels
+      responses:
+        '200': { description: Inventory insights }
+  /v1/stock-movement-drafts/{draftId}/approve:
+    post:
+      operationId: approveMovementDraft
+      summary: Approve restricted movement draft with Separation of Duties enforcement
+      responses:
+        '200': { description: Movement draft approved }
+        '403': { description: Permission denied or SoD violation }
+  /v1/stock-movements/{movementId}/reverse:
+    post:
+      operationId: reverseStockMovement
+      summary: Post immutable corrective reversal movement linked to original movement
+      responses:
+        '201': { description: Reversal movement posted }
+  /v1/calendar/events/{eventId}:
+    patch:
+      operationId: updateCalendarEvent
+      summary: Update calendar event metadata with version increment
+      responses:
+        '200': { description: Event updated }
+  /v1/tasks/{taskId}/assign:
+    post:
+      operationId: assignTask
+      summary: Reassign task with audit history
+      responses:
+        '200': { description: Task assigned }
+  /v1/accounting/journals/{journalId}/validate:
+    post:
+      operationId: validateJournalEntryById
+      summary: Validate double-entry balance and period status for draft journal
+      responses:
+        '200': { description: Validation passed }
+  /v1/inventory/stock/receive:
+    post:
+      operationId: receiveStockDirect
+      summary: Idempotent direct stock receipt endpoint (Section 29.5)
+      responses:
+        '201': { description: Receipt accepted }
+  /v1/inventory/stock/issue:
+    post:
+      operationId: issueStockDirect
+      summary: Idempotent direct stock issue endpoint (Section 29.5)
+      responses:
+        '201': { description: Issue accepted }
+  /v1/inventory/stock/transfer:
+    post:
+      operationId: transferStockDirect
+      summary: Idempotent direct stock transfer endpoint (Section 29.5)
+      responses:
+        '201': { description: Transfer accepted }
+  /v1/procurement/rfqs:
+    post:
+      operationId: createProcurementRfq
+      summary: Create and send supplier RFQ invitation (Section 29.5)
+      responses:
+        '201': { description: RFQ created }
+  /v1/procurement/orders/{orderId}/release:
+    post:
+      operationId: releasePurchaseOrder
+      summary: Release purchase order with SoD approval check (Section 29.5)
+      responses:
+        '200': { description: PO released }
 
 

@@ -278,6 +278,25 @@ artifacts.push({
 });
 checksumEntries.push(`${previewSha}  html/Zaiko-${VERSION}-preview.html`);
 
+// 8b. Stage Versioned Official Excel Import Template (Inventory Expansion Workstream B)
+const templateSrc = path.join(ROOT, 'docs/templates/Zaiko-Stok-Sablon-v1.0.xlsx');
+if (fs.existsSync(templateSrc)) {
+  const templatesDir = path.join(STAGE_DIR, 'templates');
+  fs.mkdirSync(templatesDir, { recursive: true });
+  const templateDest = path.join(templatesDir, 'Zaiko-Stok-Sablon-v1.0.xlsx');
+  fs.copyFileSync(templateSrc, templateDest);
+  const tplSha = sha256File(templateDest);
+  artifacts.push({
+    platform: 'shared',
+    file: 'templates/Zaiko-Stok-Sablon-v1.0.xlsx',
+    type: 'xlsx-import-template',
+    templateVersion: '1.0.0',
+    sizeBytes: fs.statSync(templateDest).size,
+    sha256: tplSha
+  });
+  checksumEntries.push(`${tplSha}  templates/Zaiko-Stok-Sablon-v1.0.xlsx`);
+}
+
 // 9. Emit Section 13 release-manifest.json, checksums.sha256, release-notes.md, test-report.md
 const manifest = {
   product: 'Zaiko',
@@ -287,9 +306,11 @@ const manifest = {
   releaseChannel: 'local-integration-staging',
   apiCompatibility: { minimum: '1', maximum: '1' },
   syncProtocol: 1,
-  applicationSchema: 2,
-  aiSchema: 2,
+  applicationSchema: 3,
+  androidRoomSchema: 5,
+  aiSchema: 3,
   systemsIncluded: [11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21],
+  inventoryExpansionWorkstreams: ['A', 'B', 'C', 'D', 'E', 'F'],
   generatedAt: new Date().toISOString(),
   artifacts
 };
@@ -302,8 +323,10 @@ fs.writeFileSync(
   `# Zaiko ${VERSION} Release Notes\n\n` +
   `- **Commit:** \`${gitCommit}\` (\`${gitBranch}\`)\n` +
   `- **Systems 11–21 Included:** Smart Notifications, Calendar + ICS, Reminders, Tasks (DFS cycle guard & mandatory checklists), Permission-Scoped Smart Widgets, Exact Decimal Calculations (System 16), Finance Lifecycle, Double-Entry Accounting & Cari Subledger, Hardened Inventory & Procurement 3-Way Match, and Barcode/QR \`SmartIdentifierInput\`.\n` +
-  `- **Compatibility:** API v1, Sync Protocol v1, Application Schema v2, AI Schema v2.\n` +
-  `- **Important Distribution Note:** Android APK staged in this Linux CI/dev environment is debug-signed for local testing; run \`scripts/build-android.ps1\` with external \`keystore.properties\` for production release signing, and \`scripts/build-windows.ps1\` on a Windows 10/11 MSVC host to package \`Zaiko-${VERSION}-windows-x64-setup.exe\`.\n`,
+  `- **Inventory Expansion Workstreams A–F Included:** Smart Bulk Intake Wizard (13-stage state machine, ZIP image matching, AI column mapping & dedup), Versioned OOXML Excel Template (\`Zaiko-Stok-Sablon-v1.0.xlsx\` with live dropdown validations), Rich 26+8 Field Product/Stock Model with Scoped Identifiers & Media CRUD, 9-Step Single-Item Wizard, Dynamic Intelligent Stock List (Saved Views, NL Search, Evidence-Backed AI Insights, Pagination, CSV Export), and Unified Multi-Line Movement Wizard with Multi-Page Document OCR, SoD Approval Gate, and Immutable Reversals.\n` +
+  `- **Native Clients Staged:** Android Room v5 APK (\`Zaiko-${VERSION}-android-debug.apk\`), Native Rust 64-bit Windows PE32+ Executable (\`Zaiko-${VERSION}-windows-x64.exe\` + \`zaiko-setup.iss\`), Web PWA Static Export, Multi-File HTML Export & Labeled Standalone Preview HTML.\n` +
+  `- **Compatibility:** API v1, Sync Protocol v1, Application Schema v3, Android Room Schema v5, AI Schema v3.\n` +
+  `- **Important Distribution Note:** Android APK staged in this Linux CI/dev environment is debug-signed for local testing; run \`scripts/build-android.ps1\` with external \`keystore.properties\` for production release signing. Windows PE32+ x86-64 executable \`Zaiko-${VERSION}-windows-x64.exe\` is cross-compiled cleanly with Rust; run Inno Setup (\`windows/zaiko-setup.iss\`) + Authenticode signing on a Windows host for signed installer distribution.\n`,
   'utf8'
 );
 

@@ -263,6 +263,117 @@ test('Backend Integration: Inventory Expansion Workstreams A–F (Template, Bulk
     const ledgerCheck = await api('POST', '/v1/ledger/verify', {});
     assert.equal(ledgerCheck.status, 200);
     assert.equal(ledgerCheck.json.isConsistent, true);
+
+    // 7. RBAC Enforcement (Section 13): Viewer MUST be rejected with 403 on write operations
+    const viewerCreate = await api('POST', '/v1/products', { sku: 'ZKO-VIEW-1', name: 'Yasak Ürün' }, { 'X-Actor-Role': 'Viewer' });
+    assert.equal(viewerCreate.status, 403);
+    assert.equal(viewerCreate.json.code, 'PERMISSION_DENIED');
+
+    const viewerImport = await api('POST', '/v1/inventory/import-jobs', { fileName: 'v.csv', rawCsvText: 'SKU;Ürün Adı\nA;B' }, { 'X-Actor-Role': 'Viewer' });
+    assert.equal(viewerImport.status, 403);
+
+    // 8. Scoped Identifier Uniqueness (Section 3.2): SUPPLIER_CODE collides within same supplier, allowed across different suppliers
+    const prod2 = await api('POST', '/v1/products', { sku: 'ZKO-RICH-9002', name: 'İkinci Sensör', categoryCode: 'OTO', baseUnitCode: 'ADET' });
+    assert.equal(prod2.status, 201);
+    const sameSupCollision = await api('POST', `/v1/products/${prod2.json.partId}/identifiers`, {
+      identifierType: 'SUPPLIER_CODE', rawValue: 'IFM-SUP-2094', supplierId: 'sup_1'
+    });
+    assert.equal(sameSupCollision.status, 409);
+    assert.equal(sameSupCollision.json.code, 'IDENTIFIER_SCOPE_CONFLICT');
+
+    const diffSupAllowed = await api('POST', `/v1/products/${prod2.json.partId}/identifiers`, {
+      identifierType: 'SUPPLIER_CODE', rawValue: 'IFM-SUP-2094', supplierId: 'sup_2'
+    });
+    assert.equal(diffSupAllowed.status, 201);
+
+    // 9. Media Lifecycle (Section 7.4 / Phase 2 Gate): GET binary, PATCH primary/reorder, DELETE
+    const mediaId = validMedia.json.media.id;
+    const medBinRes = await fetch(`${base}/v1/products/${partId}/media/${mediaId}`);
+    assert.equal(medBinRes.status, 200);
+    assert.equal(medBinRes.headers.get('content-type'), 'image/png');
+    const medPatch = await api('PATCH', `/v1/products/${partId}/media/${mediaId}`, { role: 'PRIMARY', displayOrder: 0, altText: 'Ön görünüm' });
+    assert.equal(medPatch.status, 200);
+    const medDel = await api('DELETE', `/v1/products/${partId}/media/${mediaId}`);
+    assert.equal(medDel.status, 200);
+    assert.equal(medDel.json.deleted, true);
+
+    // 10. Stock List CSV Export & Evidence-Backed AI Insights (Section 9.3 & 9.5)
+    const expCsv = await api('GET', '/v1/stock-items/export.csv');
+    assert.equal(expCsv.status, 200);
+    assert.ok(expCsv.text.includes('ZKO-RICH-9001'));
+
+    const aiIns = await api('GET', '/v1/inventory/ai-insights');
+    assert.equal(aiIns.status, 200);
+    assert.ok(aiIns.json.generatedAt);
+    assert.ok(Array.isArray(aiIns.json.insights));
+
+    // 11. Movement Approval Gate + Separation of Duties + Immutable Reversal (Section 13 & Core Rule #5)
+    const restrictedDraft = await api('POST', '/v1/stock-movement-drafts', {
+      movementType: 'STOCK_ADJUSTMENT',
+      destinationLocationId: 'loc_main_wh',
+      referenceNo: 'SAY-2026-09',
+      reason: 'Sayım fazlası düzeltme',
+      createdBy: 'usr_operator_1',
+      requireApproval: true,
+      lines: [{ partId, quantity: 2, unitFactorToBase: 2 }]
+    });
+    assert.equal(restrictedDraft.status, 201);
+    assert.equal(restrictedDraft.json.status, 'PENDING_APPROVAL');
+
+    // Unapproved commit MUST be blocked (403)
+    const blockedCommit = await api('POST', '/v1/stock-movements/commit', { draftId: restrictedDraft.json.id });
+    assert.equal(blockedCommit.status, 403);
+    assert.equal(blockedCommit.json.code, 'APPROVAL_REQUIRED');
+
+    // Self-approval by Manager who created draft MUST be blocked (SoD 403)
+    const sodFail = await api('POST', `/v1/stock-movement-drafts/${restrictedDraft.json.id}/approve`, { approverId: 'usr_operator_1' }, { 'X-Actor-Role': 'Manager' });
+    assert.equal(sodFail.status, 403);
+    assert.equal(sodFail.json.code, 'SEPARATION_OF_DUTIES_VIOLATION');
+
+    // Different Manager approves -> commit posts 2 * factor(2) = 4 units (total 16)
+    const mgrApprove = await api('POST', `/v1/stock-movement-drafts/${restrictedDraft.json.id}/approve`, { approverId: 'usr_manager_2' }, { 'X-Actor-Role': 'Manager' });
+    assert.equal(mgrApprove.status, 200);
+    assert.equal(mgrApprove.json.draft.status, 'APPROVED');
+
+    const approvedCommit = await api('POST', '/v1/stock-movements/commit', { draftId: restrictedDraft.json.id });
+    assert.equal(approvedCommit.status, 200);
+    assert.equal(approvedCommit.json.ok, true);
+    const postedMovId = approvedCommit.json.postedMovementIds[0];
+
+    // Immutable Reversal brings balance cleanly back from 16 to 12 without deleting original movement!
+    const revRes = await api('POST', `/v1/stock-movements/${postedMovId}/reverse`, { reason: 'Hatalı sayım ters kaydı' }, { 'X-Actor-Role': 'Manager' });
+    assert.equal(revRes.status, 201);
+    assert.equal(revRes.json.ok, true);
+    const detailAfterRev = await api('GET', `/v1/products/${partId}`);
+    assert.equal(detailAfterRev.json.liveInventory.availableMilli, 12000);
+
+    // 12. Import Result Report CSV + Job Cancel + Multi-page OCR + Section 29 Routes
+    const resReportCsv = await api('GET', `/v1/inventory/import-jobs/${jobCreate.json.id}/result-report.csv`);
+    assert.equal(resReportCsv.status, 200);
+    assert.ok(resReportCsv.text.includes('COMMITTED'));
+
+    const cancelRes = await api('POST', `/v1/inventory/import-jobs/${csvJob.json.id}/cancel`, {});
+    assert.equal(cancelRes.status, 200);
+    assert.equal(cancelRes.json.job.state, 'CANCELLED');
+
+    const multiPageOcr = await api('POST', '/v1/documents/ocr-jobs', {
+      fileName: 'cok_sayfali.txt',
+      rawText: 'SEVK İRSALİYESİ NO: IRS-MP-2\n--- SAYFA 2 ---\nZKO-RICH-9001 Basınç Sensörü 12,5 kg'
+    });
+    assert.equal(multiPageOcr.status, 201);
+    assert.equal(multiPageOcr.json.lines[0].page, 2);
+    assert.equal(multiPageOcr.json.lines[0].extracted_quantity, 12.5);
+    assert.equal(multiPageOcr.json.lines[0].normalization_operation, 'tr_decimal_comma_to_number');
+
+    const rfqRes = await api('POST', '/v1/procurement/rfqs', { title: 'Sensör Teklif Talebi', partId, quantity: 20, invitedSuppliers: ['sup_1'] });
+    assert.equal(rfqRes.status, 201);
+    const directRec = await api('POST', '/v1/inventory/stock/receive', { partId, quantity: 3, reason: 'Section 29.5 direct receive' });
+    assert.equal(directRec.status, 201);
+
+    // Final Ledger Integrity Verification after approval, reversal, and direct Section 29.5 receipt
+    const finalLedger = await api('POST', '/v1/ledger/verify', {});
+    assert.equal(finalLedger.status, 200);
+    assert.equal(finalLedger.json.isConsistent, true);
   } finally {
     server.closeAll();
     fs.rmSync(tmpDir, { recursive: true, force: true });
