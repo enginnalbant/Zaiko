@@ -62,7 +62,7 @@ function copyDir(src, dst) {
 // 1. Automated Quality Gates (Guide Section 10.1 & 11)
 runGate('Design Tokens Codegen', 'node tooling/codegen/generate-tokens.mjs');
 runGate('Shared Domain Core + Systems 11-21 + Inventory Expansion Tests', 'node --test shared/domain-core/tests/domain-parity.test.mjs shared/domain-core/tests/systems-11-21.test.mjs shared/domain-core/tests/inventory-expansion.test.mjs');
-runGate('Nova Visual Engine X & Nova Wallpaper Engine Tests', 'node --test shared/ui-workspace/tests/nova-visual-engine.test.mjs shared/ui-workspace/tests/nova-wallpaper-engine.test.mjs');
+runGate('Nova Visual Engine X, Wallpaper Engine & Atelier X Tests', 'node --test shared/ui-workspace/tests/nova-visual-engine.test.mjs shared/ui-workspace/tests/nova-wallpaper-engine.test.mjs shared/ui-workspace/tests/nova-visual-atelier.test.mjs');
 runGate('Central Backend Sync + Systems 11-21 + Inventory Expansion + Cross-Client Release Gate', 'node --no-warnings --test backend/tests/sync-and-api.test.mjs backend/tests/systems-11-21-api.test.mjs backend/tests/inventory-expansion-api.test.mjs backend/tests/cross-client-release-gate.test.mjs');
 runGate('Windows Tauri Native Rust Engine Tests', 'cargo test --manifest-path apps/windows/src-tauri/Cargo.toml -q');
 runGate('Web PWA Production Build', 'npm --workspace=@zaiko/web run build');
@@ -247,7 +247,7 @@ fs.writeFileSync(
     `Identifier: com.zaiko.desktop`,
     `Target Triple: x86_64-pc-windows-gnu`,
     `Build Host OS: ${process.platform} (${process.arch})`,
-    `Rust Native Engine Tests: PASSED (5/5)`,
+    `Rust Native Engine Tests: PASSED (10/10)`,
     `Frontend Production Bundle: PASSED (apps/windows/dist embedded inside binary)`,
     `Windows Executable Status: ${windowsArtifactPath ? `GENERATED (windows/Zaiko-${VERSION}-windows-x64.exe)` : 'NOT_BUILT'}`,
     `Inno Setup Installer Script: windows/zaiko-setup.iss`,

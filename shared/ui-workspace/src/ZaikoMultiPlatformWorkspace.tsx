@@ -57,6 +57,9 @@ const LazyNovaVisualStudio = React.lazy(() =>
 const LazyNovaWallpaperStudio = React.lazy(() =>
   import('./nova-wallpaper-engine/NovaWallpaperStudio').then((m) => ({ default: m.NovaWallpaperStudio }))
 );
+const LazyNovaVisualAtelier = React.lazy(() =>
+  import('./nova-visual-atelier/NovaVisualAtelierStudio').then((m) => ({ default: m.NovaVisualAtelierStudio }))
+);
 
 export interface WindowsNativeDesktopCapabilities {
   isWindowsDesktop: boolean;
@@ -75,7 +78,8 @@ type NavRouteId =
   | 'sync'
   | 'graph'
   | 'studio'
-  | 'wallpaper';
+  | 'wallpaper'
+  | 'atelier';
 
 const NAV_ITEMS: Array<{ id: NavRouteId; labelTr: string; shortTr: string; icon: React.FC<{ size?: number }> }> = [
   { id: 'dashboard', labelTr: 'Ana Sayfa Kokpiti', shortTr: 'Özet', icon: ZaikoSvgIcons.Dashboard },
@@ -88,7 +92,8 @@ const NAV_ITEMS: Array<{ id: NavRouteId; labelTr: string; shortTr: string; icon:
   { id: 'sync', labelTr: 'Senkronizasyon & Cihaz', shortTr: 'Eşitleme', icon: ZaikoSvgIcons.SyncHub },
   { id: 'graph', labelTr: 'Veritabanı & Çift Graf', shortTr: 'Çift Graf', icon: ZaikoSvgIcons.DualGraph },
   { id: 'studio', labelTr: 'Nova Visual Engine X', shortTr: 'Nova X', icon: ZaikoSvgIcons.DisplayStudio },
-  { id: 'wallpaper', labelTr: 'Nova Wallpaper Studio', shortTr: 'Duvar Kağıdı', icon: ZaikoSvgIcons.DisplayStudio }
+  { id: 'wallpaper', labelTr: 'Nova Wallpaper Studio', shortTr: 'Duvar Kağıdı', icon: ZaikoSvgIcons.DisplayStudio },
+  { id: 'atelier', labelTr: 'Nova Visual Atelier X', shortTr: 'Atelier X', icon: ZaikoSvgIcons.AiSpark }
 ];
 
 const SIMULATED_VIEWPORTS: Array<{ id: string; labelTr: string; width: number | null; height: number | null; pointer: 'coarse' | 'fine'; platform: 'ANDROID' | 'WEB' | 'WINDOWS' }> = [
@@ -2365,6 +2370,21 @@ export const ZaikoMultiPlatformWorkspace: React.FC<{
                       }
                     >
                       <LazyNovaWallpaperStudio onNotify={triggerToast} />
+                    </Suspense>
+                  )}
+
+                  {activeRoute === 'atelier' && (
+                    <Suspense
+                      fallback={
+                        <section className="zk-card" style={{ padding: 24, textAlign: 'center' }}>
+                          <strong>Nova Visual Atelier X yükleniyor…</strong>
+                          <div style={{ fontSize: '0.78rem', color: 'var(--zk-text-secondary)', marginTop: 4 }}>
+                            Atelier X, masaüstü runtime’dan ayrı olarak isteğe bağlı yüklenir (Section 15)
+                          </div>
+                        </section>
+                      }
+                    >
+                      <LazyNovaVisualAtelier onNotify={triggerToast} />
                     </Suspense>
                   )}
 
