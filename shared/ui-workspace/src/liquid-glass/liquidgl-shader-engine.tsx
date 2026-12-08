@@ -22,6 +22,8 @@ export interface LiquidGLShaderSettings {
   shadow: boolean;
   tilt: boolean;
   tiltFactor: number; // 0 .. 16 deg
+  tiltEase: number; // 120 .. 800 ms
+  reveal: 'fade' | 'none';
   interaction: 'fluid' | 'none';
   interactionStrength: number; // 0 .. 1
   interactionRadius: number; // 0.1 .. 0.8
@@ -42,22 +44,24 @@ export interface LiquidGLHardwareInfo {
 export const DEFAULT_LIQUIDGL_SETTINGS: LiquidGLShaderSettings = {
   enabled: true,
   engine: 'auto',
-  refraction: 0.026,
-  aberration: 0.018,
-  bevelDepth: 0.11,
-  bevelWidth: 0.18,
-  frost: 2.2,
+  refraction: 0.032,
+  aberration: 0.022,
+  bevelDepth: 0.12,
+  bevelWidth: 0.2,
+  frost: 1.4,
   specular: true,
   shadow: true,
   tilt: true,
   tiltFactor: 5.5,
+  tiltEase: 360,
+  reveal: 'fade',
   interaction: 'fluid',
-  interactionStrength: 0.55,
-  interactionRadius: 0.36,
+  interactionStrength: 0.58,
+  interactionRadius: 0.38,
   interactionViscosity: 0.68,
-  magnify: 1.03,
-  resolution: 0.75,
-  tint: 'rgba(18, 22, 34, 0.22)'
+  magnify: 1.04,
+  resolution: 0.85,
+  tint: 'rgba(255, 255, 255, 0.02)'
 };
 
 function probeGpuCapabilities(): LiquidGLHardwareInfo {
@@ -180,7 +184,7 @@ export interface LiquidGLLensProps extends React.HTMLAttributes<HTMLDivElement> 
  * and cleans up GPU resources cleanly on unmount without leaking contexts.
  */
 export const LiquidGLLens: React.FC<LiquidGLLensProps> = ({
-  snapshotSelector = '.zk-aurora-backdrop-target',
+  snapshotSelector = '#nova-wallpaper-z0',
   draggable = false,
   refraction,
   aberration,
@@ -222,7 +226,7 @@ export const LiquidGLLens: React.FC<LiquidGLLensProps> = ({
       if (cancelled) return;
       const targetEl = document.getElementById(domId);
       if (!targetEl) return;
-      const snapEl = document.querySelector(snapshotSelector) ? snapshotSelector : 'body';
+      const snapEl = document.querySelector(snapshotSelector) ? snapshotSelector : '#nova-wallpaper-z0';
 
       try {
         const instance = liquidGL({
@@ -239,10 +243,10 @@ export const LiquidGLLens: React.FC<LiquidGLLensProps> = ({
           frost: frost ?? cfg.frost,
           shadow: cfg.shadow,
           specular: cfg.specular,
-          reveal: 'fade',
+          reveal: cfg.reveal || 'fade',
           tilt: draggable ? false : (tilt ?? cfg.tilt),
           tiltFactor: cfg.tiltFactor,
-          tiltEase: 360,
+          tiltEase: cfg.tiltEase || 360,
           draggable,
           interaction: interaction ?? cfg.interaction,
           interactionStrength: cfg.interactionStrength,

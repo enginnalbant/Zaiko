@@ -1,6 +1,7 @@
 /* ============================================================================
-   NOVA VISUAL ATELIER X — DEDICATED LIQUID GLASS STUDIO UI + UX + GUI SYSTEM
-   Clean Optical Glass Mandate: Zero Grain · Zero Artificial Glow · Crisp 1px Specular Hairlines
+   NOVA VISUAL ATELIER X — PURE TRANSPARENT LIQUID GLASS UI + UX + GUI
+   Powered by Glasscn (Snell/Squircle Optics + Conic Specular Rim) + liquidGL v3
+   Mandate: ZERO Opaque Self-Backgrounds · Directly Reveals Z=0 Wallpaper · ZERO Grain · ZERO Glow
    ============================================================================ */
 
 .atelier-root {
@@ -8,14 +9,15 @@
   flex-direction: column;
   gap: 14px;
   padding: 16px;
-  border-radius: 22px;
-  background: linear-gradient(165deg, rgba(10, 15, 28, 0.78), rgba(7, 11, 22, 0.88));
-  border: 1px solid rgba(226, 238, 255, 0.16);
+  border-radius: var(--glass-radius-surface, 22px);
+  background: transparent;
+  border: 1px solid color-mix(in oklch, var(--glass-highlight-color, #ffffff) 26%, transparent);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.22),
-    0 24px 60px rgba(0, 0, 0, 0.42);
-  backdrop-filter: blur(22px) saturate(145%);
-  color: #f1f5f9;
+    inset 0 1px 0 color-mix(in oklch, var(--glass-highlight-color, #ffffff) 44%, transparent),
+    0 20px 52px rgba(0, 0, 0, 0.24);
+  -webkit-backdrop-filter: blur(var(--glass-liquid-blur, 14px)) saturate(var(--glass-liquid-saturate, 185%)) var(--glass-optical-filter, blur(0px));
+  backdrop-filter: blur(var(--glass-liquid-blur, 14px)) saturate(var(--glass-liquid-saturate, 185%)) var(--glass-optical-filter, blur(0px));
+  color: var(--glass-label, #f8fafc);
   position: relative;
 }
 
@@ -23,7 +25,7 @@
 .atelier-root input:focus-visible,
 .atelier-root select:focus-visible,
 .atelier-root textarea:focus-visible {
-  outline: 2px solid #38bdf8;
+  outline: 2px solid var(--primary, #38bdf8);
   outline-offset: 2px;
 }
 
@@ -40,7 +42,7 @@
   gap: 14px;
   flex-wrap: wrap;
   padding-bottom: 12px;
-  border-bottom: 1px solid rgba(226, 238, 255, 0.11);
+  border-bottom: 1px solid color-mix(in oklch, var(--glass-highlight-color, #ffffff) 16%, transparent);
 }
 
 .atelier-brand-row {
@@ -59,34 +61,36 @@
   font-size: 0.68rem;
   font-weight: 700;
   letter-spacing: 0.03em;
-  border: 1px solid rgba(226, 238, 255, 0.16);
-  background: rgba(255, 255, 255, 0.05);
-  color: #e2e8f0;
+  border: 1px solid color-mix(in oklch, var(--glass-highlight-color, #ffffff) 26%, transparent);
+  background: transparent;
+  -webkit-backdrop-filter: blur(10px) saturate(165%);
+  backdrop-filter: blur(10px) saturate(165%);
+  color: var(--glass-label, #f8fafc);
   white-space: nowrap;
 }
 
 .atelier-pill.sky {
   background: rgba(56, 189, 248, 0.14);
-  border-color: rgba(56, 189, 248, 0.42);
-  color: #7dd3fc;
+  border-color: rgba(56, 189, 248, 0.48);
+  color: #bae6fd;
 }
 
 .atelier-pill.emerald {
   background: rgba(16, 185, 129, 0.14);
-  border-color: rgba(52, 211, 153, 0.4);
-  color: #6ee7b7;
+  border-color: rgba(52, 211, 153, 0.46);
+  color: #a7f3d0;
 }
 
 .atelier-pill.amber {
   background: rgba(245, 158, 11, 0.16);
-  border-color: rgba(251, 191, 36, 0.45);
-  color: #fcd34d;
+  border-color: rgba(251, 191, 36, 0.48);
+  color: #fde68a;
 }
 
 .atelier-pill.rose {
   background: rgba(244, 63, 94, 0.16);
-  border-color: rgba(251, 113, 133, 0.45);
-  color: #fda4af;
+  border-color: rgba(251, 113, 133, 0.48);
+  color: #fecdd3;
 }
 
 .atelier-title {
@@ -94,13 +98,13 @@
   font-size: 1.24rem;
   font-weight: 800;
   letter-spacing: -0.02em;
-  color: #f8fafc;
+  color: var(--glass-label, #f8fafc);
 }
 
 .atelier-subtitle {
   margin: 0;
   font-size: 0.78rem;
-  color: #94a3b8;
+  color: var(--glass-label-secondary, #cbd5e1);
   line-height: 1.45;
 }
 
@@ -111,17 +115,20 @@
   flex-wrap: wrap;
 }
 
-/* ----- MODE NAVIGATION STRIP ----- */
+/* ----- MODE NAVIGATION STRIP (Pure Transparent Glass) ----- */
 .atelier-mode-strip {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
   flex-wrap: wrap;
-  padding: 6px;
-  border-radius: 14px;
-  background: rgba(15, 23, 42, 0.56);
-  border: 1px solid rgba(226, 238, 255, 0.1);
+  padding: 6px 8px;
+  border-radius: 16px;
+  background: transparent;
+  border: 1px solid color-mix(in oklch, var(--glass-highlight-color, #ffffff) 22%, transparent);
+  -webkit-backdrop-filter: blur(14px) saturate(180%) var(--glass-optical-filter, blur(0px));
+  backdrop-filter: blur(14px) saturate(180%) var(--glass-optical-filter, blur(0px));
+  box-shadow: inset 0 1px 0 color-mix(in oklch, var(--glass-highlight-color, #ffffff) 36%, transparent);
 }
 
 .atelier-mode-tabs {
@@ -136,26 +143,27 @@
   align-items: center;
   gap: 6px;
   padding: 7px 11px;
-  border-radius: 10px;
+  border-radius: 9999px;
   border: 1px solid transparent;
   background: transparent;
-  color: #cbd5e1;
+  color: var(--glass-label-secondary, #cbd5e1);
   font-size: 0.76rem;
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
-  transition: background 160ms ease, border-color 160ms ease, color 160ms ease;
+  transition: background 160ms ease, border-color 160ms ease, color 160ms ease, transform 180ms var(--glass-ease);
 }
 
 .atelier-mode-btn:hover {
-  background: rgba(255, 255, 255, 0.06);
-  color: #f8fafc;
+  background: color-mix(in oklch, var(--glass-highlight-color, #ffffff) 10%, transparent);
+  color: var(--glass-label, #f8fafc);
 }
 
 .atelier-mode-btn.active {
-  background: linear-gradient(180deg, rgba(56, 189, 248, 0.2), rgba(56, 189, 248, 0.1));
-  border-color: rgba(56, 189, 248, 0.48);
-  color: #f0f9ff;
+  background: color-mix(in oklch, var(--primary, #38bdf8) 28%, transparent);
+  border-color: color-mix(in oklch, var(--glass-highlight-color, #ffffff) 44%, var(--primary, #38bdf8));
+  color: #ffffff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.44);
 }
 
 .atelier-segmented {
@@ -163,17 +171,17 @@
   align-items: center;
   gap: 2px;
   padding: 3px;
-  border-radius: 10px;
-  background: rgba(2, 6, 23, 0.55);
-  border: 1px solid rgba(226, 238, 255, 0.1);
+  border-radius: 9999px;
+  background: transparent;
+  border: 1px solid color-mix(in oklch, var(--glass-highlight-color, #ffffff) 22%, transparent);
 }
 
 .atelier-seg-btn {
   padding: 5px 9px;
-  border-radius: 7px;
+  border-radius: 9999px;
   border: none;
   background: transparent;
-  color: #94a3b8;
+  color: var(--glass-label-secondary, #cbd5e1);
   font-size: 0.71rem;
   font-weight: 700;
   cursor: pointer;
@@ -181,8 +189,8 @@
 }
 
 .atelier-seg-btn.active {
-  background: rgba(56, 189, 248, 0.22);
-  color: #e0f2fe;
+  background: color-mix(in oklch, var(--primary, #38bdf8) 32%, transparent);
+  color: #ffffff;
 }
 
 /* ----- 5-AREA COORDINATED GRID (Section 12) ----- */
@@ -219,13 +227,18 @@
   }
 }
 
-/* ----- PANEL SURFACE ----- */
+/* ----- PURE TRANSPARENT LIQUID GLASS PANEL SURFACE ----- */
 .atelier-surface {
-  background: rgba(15, 23, 42, 0.52);
-  border: 1px solid rgba(226, 238, 255, 0.12);
-  border-radius: 16px;
+  position: relative;
+  background: transparent;
+  border: 1px solid color-mix(in oklch, var(--glass-highlight-color, #ffffff) 24%, transparent);
+  border-radius: 18px;
   padding: 12px 14px;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  -webkit-backdrop-filter: blur(var(--glass-liquid-blur, 14px)) saturate(var(--glass-liquid-saturate, 185%)) var(--glass-optical-filter, blur(0px));
+  backdrop-filter: blur(var(--glass-liquid-blur, 14px)) saturate(var(--glass-liquid-saturate, 185%)) var(--glass-optical-filter, blur(0px));
+  box-shadow:
+    inset 0 1px 0 color-mix(in oklch, var(--glass-highlight-color, #ffffff) 42%, transparent),
+    0 12px 30px rgba(0, 0, 0, 0.18);
 }
 
 /* ----- 12.1 LEFT PANEL: 20-CHAPTER STORY RAIL ----- */
@@ -241,7 +254,7 @@
 .atelier-progress-track {
   height: 5px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.08);
+  background: color-mix(in oklch, var(--glass-highlight-color, #ffffff) 14%, transparent);
   overflow: hidden;
   margin-top: 6px;
 }
@@ -249,7 +262,7 @@
 .atelier-progress-fill {
   height: 100%;
   border-radius: 999px;
-  background: linear-gradient(90deg, #38bdf8, #818cf8);
+  background: linear-gradient(90deg, var(--primary, #38bdf8), #818cf8);
   transition: width 240ms ease;
 }
 
@@ -258,7 +271,7 @@
   font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 0.07em;
-  color: #64748b;
+  color: var(--glass-label-tertiary, #94a3b8);
   padding: 4px 4px 2px;
 }
 
@@ -269,24 +282,25 @@
   gap: 8px;
   text-align: left;
   padding: 7px 9px;
-  border-radius: 11px;
+  border-radius: 12px;
   border: 1px solid transparent;
-  background: rgba(255, 255, 255, 0.02);
-  color: #cbd5e1;
+  background: transparent;
+  color: var(--glass-label-secondary, #cbd5e1);
   cursor: pointer;
   transition: all 150ms ease;
 }
 
 .atelier-chapter-btn:hover {
-  background: rgba(255, 255, 255, 0.06);
-  border-color: rgba(226, 238, 255, 0.14);
-  color: #f8fafc;
+  background: color-mix(in oklch, var(--glass-highlight-color, #ffffff) 9%, transparent);
+  border-color: color-mix(in oklch, var(--glass-highlight-color, #ffffff) 22%, transparent);
+  color: var(--glass-label, #f8fafc);
 }
 
 .atelier-chapter-btn.active {
-  background: linear-gradient(135deg, rgba(56, 189, 248, 0.18), rgba(99, 102, 241, 0.12));
-  border-color: rgba(56, 189, 248, 0.55);
+  background: color-mix(in oklch, var(--primary, #38bdf8) 22%, transparent);
+  border-color: color-mix(in oklch, var(--glass-highlight-color, #ffffff) 44%, var(--primary, #38bdf8));
   color: #ffffff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.36);
 }
 
 .atelier-chapter-dot {
@@ -299,18 +313,18 @@
   justify-content: center;
   font-size: 0.63rem;
   font-weight: 800;
-  background: rgba(255, 255, 255, 0.07);
-  color: #94a3b8;
+  background: color-mix(in oklch, var(--glass-highlight-color, #ffffff) 12%, transparent);
+  color: var(--glass-label-secondary, #cbd5e1);
 }
 
 .atelier-chapter-btn.active .atelier-chapter-dot {
-  background: #38bdf8;
-  color: #020617;
+  background: var(--primary, #38bdf8);
+  color: #ffffff;
 }
 
 .atelier-chapter-btn.visited .atelier-chapter-dot {
-  background: rgba(16, 185, 129, 0.22);
-  color: #6ee7b7;
+  background: rgba(16, 185, 129, 0.24);
+  color: #a7f3d0;
 }
 
 /* ----- 12.2 CENTER WORKSPACE ----- */
@@ -322,13 +336,16 @@
 }
 
 .atelier-chapter-hero {
-  background: linear-gradient(135deg, rgba(14, 165, 233, 0.12), rgba(15, 23, 42, 0.65));
-  border: 1px solid rgba(56, 189, 248, 0.34);
-  border-radius: 16px;
+  background: transparent;
+  border: 1px solid color-mix(in oklch, var(--glass-highlight-color, #ffffff) 32%, transparent);
+  border-radius: 18px;
   padding: 14px 16px;
   display: flex;
   flex-direction: column;
   gap: 8px;
+  -webkit-backdrop-filter: blur(var(--glass-liquid-blur, 14px)) saturate(190%) var(--glass-optical-filter, blur(0px));
+  backdrop-filter: blur(var(--glass-liquid-blur, 14px)) saturate(190%) var(--glass-optical-filter, blur(0px));
+  box-shadow: inset 0 1px 0 color-mix(in oklch, var(--glass-highlight-color, #ffffff) 48%, transparent);
 }
 
 .atelier-journey-dots {
@@ -341,37 +358,39 @@
   font-size: 0.62rem;
   padding: 2px 7px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.09);
-  color: #94a3b8;
+  background: transparent;
+  border: 1px solid color-mix(in oklch, var(--glass-highlight-color, #ffffff) 18%, transparent);
+  color: var(--glass-label-secondary, #cbd5e1);
 }
 
 .atelier-journey-step.done {
-  background: rgba(56, 189, 248, 0.14);
-  border-color: rgba(56, 189, 248, 0.38);
-  color: #bae6fd;
+  background: color-mix(in oklch, var(--primary, #38bdf8) 18%, transparent);
+  border-color: color-mix(in oklch, var(--primary, #38bdf8) 46%, transparent);
+  color: #ffffff;
 }
 
-/* ----- ADAPTIVE PRECISION CONTROL CARD (Section 4) ----- */
+/* ----- ADAPTIVE PRECISION CONTROL CARD (Pure Transparent Liquid Glass) ----- */
 .atelier-param-card {
-  background: rgba(12, 18, 34, 0.62);
-  border: 1px solid rgba(226, 238, 255, 0.11);
-  border-radius: 14px;
+  background: transparent;
+  border: 1px solid color-mix(in oklch, var(--glass-highlight-color, #ffffff) 22%, transparent);
+  border-radius: 16px;
   padding: 11px 13px;
   display: flex;
   flex-direction: column;
   gap: 8px;
-  transition: border-color 150ms ease, background 150ms ease;
+  -webkit-backdrop-filter: blur(12px) saturate(175%);
+  backdrop-filter: blur(12px) saturate(175%);
+  box-shadow: inset 0 1px 0 color-mix(in oklch, var(--glass-highlight-color, #ffffff) 34%, transparent);
+  transition: border-color 150ms ease, transform 180ms var(--glass-ease);
   cursor: pointer;
 }
 
 .atelier-param-card:hover {
-  border-color: rgba(226, 238, 255, 0.24);
+  border-color: color-mix(in oklch, var(--glass-highlight-color, #ffffff) 42%, transparent);
 }
 
 .atelier-param-card.selected {
-  border-color: rgba(56, 189, 248, 0.62);
-  background: rgba(15, 26, 48, 0.78);
+  border-color: color-mix(in oklch, var(--primary, #38bdf8) 65%, var(--glass-highlight-color, #ffffff));
 }
 
 .atelier-param-card.dirty {
@@ -388,8 +407,8 @@
   top: 13px;
   height: 6px;
   border-radius: 999px;
-  background: rgba(52, 211, 153, 0.32);
-  border: 1px solid rgba(52, 211, 153, 0.45);
+  background: rgba(52, 211, 153, 0.34);
+  border: 1px solid rgba(52, 211, 153, 0.5);
   pointer-events: none;
   z-index: 1;
 }
@@ -412,29 +431,29 @@
   appearance: none;
   height: 6px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.12);
+  background: color-mix(in oklch, var(--glass-highlight-color, #ffffff) 18%, transparent);
   outline: none;
   cursor: pointer;
 }
 
 .atelier-range-input::-webkit-slider-thumb {
   appearance: none;
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
   border-radius: 999px;
-  background: #f8fafc;
-  border: 2px solid #38bdf8;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+  background: rgba(255, 255, 255, 0.92);
+  border: 2px solid var(--primary, #38bdf8);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.38);
   cursor: ew-resize;
 }
 
 .atelier-range-input::-moz-range-thumb {
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
   border-radius: 999px;
-  background: #f8fafc;
-  border: 2px solid #38bdf8;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+  background: rgba(255, 255, 255, 0.92);
+  border: 2px solid var(--primary, #38bdf8);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.38);
   cursor: ew-resize;
 }
 
@@ -445,11 +464,13 @@
   gap: 4px;
   min-width: 28px;
   height: 28px;
-  padding: 0 7px;
-  border-radius: 8px;
-  border: 1px solid rgba(226, 238, 255, 0.14);
-  background: rgba(255, 255, 255, 0.04);
-  color: #cbd5e1;
+  padding: 0 8px;
+  border-radius: 9999px;
+  border: 1px solid color-mix(in oklch, var(--glass-highlight-color, #ffffff) 22%, transparent);
+  background: transparent;
+  -webkit-backdrop-filter: blur(10px) saturate(165%);
+  backdrop-filter: blur(10px) saturate(165%);
+  color: var(--glass-label-secondary, #cbd5e1);
   font-size: 0.7rem;
   font-weight: 600;
   cursor: pointer;
@@ -457,8 +478,8 @@
 }
 
 .atelier-icon-btn:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.1);
-  color: #ffffff;
+  background: color-mix(in oklch, var(--glass-highlight-color, #ffffff) 12%, transparent);
+  color: var(--glass-label, #ffffff);
 }
 
 .atelier-icon-btn:disabled {
@@ -467,12 +488,12 @@
 }
 
 .atelier-icon-btn.active {
-  background: rgba(56, 189, 248, 0.22);
-  border-color: rgba(56, 189, 248, 0.55);
-  color: #e0f2fe;
+  background: color-mix(in oklch, var(--primary, #38bdf8) 28%, transparent);
+  border-color: color-mix(in oklch, var(--glass-highlight-color, #ffffff) 44%, var(--primary, #38bdf8));
+  color: #ffffff;
 }
 
-/* ----- 7-QUESTION KNOWLEDGE CARD & SVG INFLUENCE GRAPH ----- */
+/* ----- 7-QUESTION KNOWLEDGE CARD (Pure Transparent Glass) ----- */
 .atelier-knowledge-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -488,12 +509,14 @@
 
 .atelier-q-cell {
   padding: 8px 10px;
-  border-radius: 10px;
-  background: rgba(2, 6, 23, 0.42);
-  border: 1px solid rgba(226, 238, 255, 0.08);
+  border-radius: 12px;
+  background: transparent;
+  border: 1px solid color-mix(in oklch, var(--glass-highlight-color, #ffffff) 18%, transparent);
+  -webkit-backdrop-filter: blur(10px) saturate(160%);
+  backdrop-filter: blur(10px) saturate(160%);
   font-size: 0.73rem;
   line-height: 1.45;
-  color: #cbd5e1;
+  color: var(--glass-label-secondary, #cbd5e1);
 }
 
 .atelier-q-cell strong {
@@ -523,7 +546,7 @@
   align-items: center;
   justify-content: center;
   padding: 18px;
-  border: 1px solid rgba(226, 238, 255, 0.18);
+  border: 1px solid color-mix(in oklch, var(--glass-highlight-color, #ffffff) 26%, transparent);
   user-select: none;
 }
 
@@ -547,10 +570,10 @@
   gap: 6px;
   padding: 6px 9px;
   border-radius: 10px;
-  background: rgba(2, 6, 23, 0.56);
-  border: 1px solid rgba(226, 238, 255, 0.1);
+  background: transparent;
+  border: 1px solid color-mix(in oklch, var(--glass-highlight-color, #ffffff) 18%, transparent);
   font-size: 0.68rem;
-  color: #cbd5e1;
+  color: var(--glass-label-secondary, #cbd5e1);
   margin-top: 8px;
 }
 
@@ -560,7 +583,7 @@
   height: 195px;
   border-radius: 14px;
   overflow: hidden;
-  border: 1px solid rgba(226, 238, 255, 0.18);
+  border: 1px solid color-mix(in oklch, var(--glass-highlight-color, #ffffff) 26%, transparent);
 }
 
 .atelier-compare-split-pane {
@@ -592,15 +615,15 @@
   gap: 8px;
   align-items: center;
   padding: 8px 10px;
-  border-radius: 11px;
-  border: 1px solid rgba(226, 238, 255, 0.1);
-  background: rgba(2, 6, 23, 0.36);
+  border-radius: 12px;
+  border: 1px solid color-mix(in oklch, var(--glass-highlight-color, #ffffff) 18%, transparent);
+  background: transparent;
   font-size: 0.74rem;
 }
 
 .atelier-hierarchy-row.source-winner {
-  border-color: rgba(56, 189, 248, 0.55);
-  background: rgba(14, 165, 233, 0.12);
+  border-color: color-mix(in oklch, var(--primary, #38bdf8) 65%, var(--glass-highlight-color, #ffffff));
+  background: color-mix(in oklch, var(--primary, #38bdf8) 14%, transparent);
 }
 
 @media (max-width: 720px) {
@@ -609,7 +632,7 @@
   }
 }
 
-/* ----- 12.4 BOTTOM EXPERIMENT DOCK ----- */
+/* ----- 12.4 BOTTOM EXPERIMENT DOCK (Pure Transparent Glass) ----- */
 .atelier-experiment-dock {
   display: flex;
   justify-content: space-between;
@@ -617,9 +640,12 @@
   flex-wrap: wrap;
   gap: 10px;
   padding: 11px 14px;
-  border-radius: 15px;
-  background: linear-gradient(180deg, rgba(15, 23, 42, 0.85), rgba(8, 12, 24, 0.92));
-  border: 1px solid rgba(226, 238, 255, 0.16);
+  border-radius: 18px;
+  background: transparent;
+  border: 1px solid color-mix(in oklch, var(--glass-highlight-color, #ffffff) 26%, transparent);
+  -webkit-backdrop-filter: blur(var(--glass-liquid-blur, 14px)) saturate(185%) var(--glass-optical-filter, blur(0px));
+  backdrop-filter: blur(var(--glass-liquid-blur, 14px)) saturate(185%) var(--glass-optical-filter, blur(0px));
+  box-shadow: inset 0 1px 0 color-mix(in oklch, var(--glass-highlight-color, #ffffff) 44%, transparent);
 }
 
 .atelier-material-grid {
@@ -634,23 +660,25 @@
 .atelier-material-tile {
   text-align: left;
   padding: 9px 10px;
-  border-radius: 12px;
-  border: 1px solid rgba(226, 238, 255, 0.12);
-  background: rgba(2, 6, 23, 0.42);
-  color: #e2e8f0;
+  border-radius: 13px;
+  border: 1px solid color-mix(in oklch, var(--glass-highlight-color, #ffffff) 20%, transparent);
+  background: transparent;
+  -webkit-backdrop-filter: blur(10px) saturate(165%);
+  backdrop-filter: blur(10px) saturate(165%);
+  color: var(--glass-label, #f8fafc);
   cursor: pointer;
   display: flex;
   flex-direction: column;
   gap: 4px;
-  transition: transform 150ms ease, border-color 150ms ease;
+  transition: transform 150ms var(--glass-ease), border-color 150ms ease;
 }
 
 .atelier-material-tile:hover {
   transform: translateY(-1px);
-  border-color: rgba(56, 189, 248, 0.5);
+  border-color: color-mix(in oklch, var(--primary, #38bdf8) 58%, var(--glass-highlight-color, #ffffff));
 }
 
 .atelier-material-tile.active {
-  border-color: #38bdf8;
-  background: rgba(14, 165, 233, 0.16);
+  border-color: var(--primary, #38bdf8);
+  background: color-mix(in oklch, var(--primary, #38bdf8) 18%, transparent);
 }

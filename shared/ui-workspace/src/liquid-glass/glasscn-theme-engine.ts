@@ -259,27 +259,29 @@ export interface LiquidGlassThemeConfig {
   reduceTransparency: boolean;
   highContrast: boolean;
   customHue?: number | null;
+  hueHarmony?: 'analogous' | 'complementary' | 'split' | 'triadic';
 }
 
 export const DEFAULT_LIQUID_GLASS_CONFIG: LiquidGlassThemeConfig = {
   palette: 'zaiko-crimson',
-  material: 'frosted',
+  material: 'crystal',
   shape: 'round',
   motion: 'spring',
   density: 'default',
-  texture: 'fine',
+  texture: 'none',
   scheme: 'dark',
   oledTrueBlack: false,
-  clarity: 0.48,
-  blurPx: 26,
-  refractionPx: 14,
-  specularPct: 58,
-  auroraOpacityPct: 86,
+  clarity: 0.14,
+  blurPx: 14,
+  refractionPx: 18,
+  specularPct: 68,
+  auroraOpacityPct: 0,
   auroraSpeed: 1.0,
   opticalMode: 'snell',
   reduceTransparency: false,
   highContrast: false,
-  customHue: null
+  customHue: null,
+  hueHarmony: 'split'
 };
 
 export interface ResolvedLiquidGlassTheme {
@@ -292,7 +294,7 @@ export interface ResolvedLiquidGlassTheme {
 export function resolveLiquidGlassTheme(cfg: LiquidGlassThemeConfig): ResolvedLiquidGlassTheme {
   const basePalette =
     typeof cfg.customHue === 'number'
-      ? { hue: cfg.customHue, harmony: 'split' as const, chroma: 0.18 }
+      ? { hue: cfg.customHue, harmony: cfg.hueHarmony || ('split' as const), chroma: 0.18 }
       : cfg.palette === 'zaiko-crimson'
         ? 'cherry'
         : cfg.palette;
@@ -306,10 +308,11 @@ export function resolveLiquidGlassTheme(cfg: LiquidGlassThemeConfig): ResolvedLi
     tokens: {
       'glass-clarity': String(cfg.clarity.toFixed(2)),
       'glass-blur': `${Math.round(cfg.blurPx)}px`,
-      'glass-liquid-blur': `${Math.max(4, Math.round(cfg.blurPx * 0.72))}px`,
+      'glass-liquid-blur': `${Math.max(4, Math.round(cfg.blurPx * 0.8))}px`,
       'glass-refraction': `${Math.round(cfg.refractionPx)}px`,
       'glass-specular': `${Math.round(cfg.specularPct)}%`,
-      'glass-texture': TEXTURES[cfg.texture] || 'none',
+      'glass-texture': 'none',
+      'glass-glow': '0%',
       'aurora-opacity': `${Math.round(cfg.auroraOpacityPct)}%`,
       'aurora-speed': String(Math.max(0.0001, cfg.auroraSpeed))
     }
@@ -320,14 +323,15 @@ export function resolveLiquidGlassTheme(cfg: LiquidGlassThemeConfig): ResolvedLi
     Object.assign(built.dark, ZAIKO_CRIMSON_THEME.dark);
   }
 
-  // Re-apply user tuning overrides on top of signature palette
+  // Pure Liquid Glass Mandate: ZERO grain texture & ZERO glow halos
   const overrides: Tokens = {
     'glass-clarity': String(cfg.clarity.toFixed(2)),
     'glass-blur': `${Math.round(cfg.blurPx)}px`,
-    'glass-liquid-blur': `${Math.max(4, Math.round(cfg.blurPx * 0.72))}px`,
+    'glass-liquid-blur': `${Math.max(4, Math.round(cfg.blurPx * 0.8))}px`,
     'glass-refraction': `${Math.round(cfg.refractionPx)}px`,
     'glass-specular': `${Math.round(cfg.specularPct)}%`,
-    'glass-texture': TEXTURES[cfg.texture] || 'none',
+    'glass-texture': 'none',
+    'glass-glow': '0%',
     'aurora-opacity': `${Math.round(cfg.auroraOpacityPct)}%`,
     'aurora-speed': String(Math.max(0.0001, cfg.auroraSpeed))
   };
@@ -337,45 +341,46 @@ export function resolveLiquidGlassTheme(cfg: LiquidGlassThemeConfig): ResolvedLi
   if (cfg.oledTrueBlack && cfg.scheme === 'dark') {
     built.dark['aurora-base'] = 'oklch(0 0 none)';
     built.dark['glass-tint'] = 'oklch(0.14 0.004 260)';
-    built.dark['aurora-opacity'] = `${Math.min(52, Math.round(cfg.auroraOpacityPct))}%`;
   }
 
   const vars = themeVars(built, cfg.scheme);
   const legibility = legibilityReport(built, cfg.scheme, { clarity: cfg.clarity });
 
   const isDark = cfg.scheme === 'dark';
-  // Bridge Glasscn 109 primitives seamlessly into Zaiko semantic CSS variables
+  // Bridge Glasscn 109 primitives seamlessly into Zaiko semantic CSS variables (Pure Transparent Surfaces)
   const bridgeVars: Record<string, string> = {
     ...vars,
+    '--glass-texture': 'none',
+    '--glass-glow': '0%',
     '--zk-brand': vars['--primary'] || (isDark ? '#E14658' : '#8E1823'),
     '--zk-brand-action': `color-mix(in oklch, ${vars['--primary']} 84%, ${isDark ? '#ffffff' : '#000000'})`,
     '--zk-brand-container': `color-mix(in oklch, ${vars['--primary']} ${isDark ? '24%' : '15%'}, transparent)`,
     '--zk-on-brand': vars['--primary-foreground'] || '#ffffff',
-    '--zk-bg': vars['--aurora-base'] || (isDark ? '#080b12' : '#eef2f7'),
-    '--zk-bg-elevated': `color-mix(in oklch, ${vars['--glass-tint']} ${isDark ? '44%' : '62%'}, transparent)`,
-    '--zk-surface': `color-mix(in oklch, ${vars['--glass-tint']} ${isDark ? '48%' : '66%'}, transparent)`,
-    '--zk-surface-2': `color-mix(in oklch, ${vars['--glass-tint']} ${isDark ? '34%' : '48%'}, transparent)`,
-    '--zk-surface-hover': `color-mix(in oklch, ${vars['--glass-fill-tint']} ${isDark ? '32%' : '18%'}, transparent)`,
+    '--zk-bg': 'transparent',
+    '--zk-bg-elevated': 'transparent',
+    '--zk-surface': 'transparent',
+    '--zk-surface-2': 'transparent',
+    '--zk-surface-hover': `color-mix(in oklch, ${vars['--glass-highlight-color']} 10%, transparent)`,
     '--zk-text': vars['--glass-label'] || (isDark ? '#f8fafc' : '#0b0f17'),
     '--zk-text-secondary': vars['--glass-label-secondary'] || (isDark ? '#cbd5e1' : '#334155'),
     '--zk-text-muted': vars['--glass-label-tertiary'] || (isDark ? '#94a3b8' : '#64748b'),
-    '--zk-border': `color-mix(in oklch, ${vars['--glass-border-color']} ${isDark ? '22%' : '48%'}, transparent)`,
-    '--zk-border-strong': `color-mix(in oklch, ${vars['--glass-border-color']} ${isDark ? '38%' : '68%'}, transparent)`,
+    '--zk-border': `color-mix(in oklch, ${vars['--glass-border-color']} ${isDark ? '24%' : '42%'}, transparent)`,
+    '--zk-border-strong': `color-mix(in oklch, ${vars['--glass-border-color']} ${isDark ? '40%' : '62%'}, transparent)`,
     '--zk-success': vars['--success'] || (isDark ? '#34d399' : '#047857'),
-    '--zk-success-bg': `color-mix(in oklch, ${vars['--success']} ${isDark ? '22%' : '15%'}, transparent)`,
+    '--zk-success-bg': `color-mix(in oklch, ${vars['--success']} 14%, transparent)`,
     '--zk-success-fg': `color-mix(in oklch, ${vars['--success']} 76%, ${vars['--glass-label']})`,
     '--zk-warning': vars['--warning'] || '#f59e0b',
-    '--zk-warning-bg': `color-mix(in oklch, ${vars['--warning']} ${isDark ? '22%' : '18%'}, transparent)`,
+    '--zk-warning-bg': `color-mix(in oklch, ${vars['--warning']} 14%, transparent)`,
     '--zk-warning-fg': `color-mix(in oklch, ${vars['--warning']} 64%, ${vars['--glass-label']})`,
     '--zk-critical': isDark ? 'oklch(0.71 0.21 20)' : 'oklch(0.54 0.22 22)',
-    '--zk-critical-bg': `color-mix(in oklch, ${isDark ? 'oklch(0.71 0.21 20)' : 'oklch(0.54 0.22 22)'} ${isDark ? '22%' : '15%'}, transparent)`,
+    '--zk-critical-bg': `color-mix(in oklch, ${isDark ? 'oklch(0.71 0.21 20)' : 'oklch(0.54 0.22 22)'} 14%, transparent)`,
     '--zk-critical-fg': `color-mix(in oklch, ${isDark ? 'oklch(0.75 0.20 20)' : 'oklch(0.46 0.22 22)'} 82%, ${vars['--glass-label']})`,
     '--zk-danger': isDark ? 'oklch(0.71 0.21 20)' : 'oklch(0.54 0.22 22)',
     '--zk-info': vars['--info'] || (isDark ? '#38bdf8' : '#0369a1'),
-    '--zk-info-bg': `color-mix(in oklch, ${vars['--info']} ${isDark ? '22%' : '15%'}, transparent)`,
+    '--zk-info-bg': `color-mix(in oklch, ${vars['--info']} 14%, transparent)`,
     '--zk-info-fg': `color-mix(in oklch, ${vars['--info']} 74%, ${vars['--glass-label']})`,
     '--zk-accent': vars['--primary'] || '#E14658',
-    '--zk-scrim': isDark ? 'rgba(4, 7, 14, 0.56)' : 'rgba(15, 23, 42, 0.28)',
+    '--zk-scrim': isDark ? 'rgba(4, 7, 14, 0.34)' : 'rgba(15, 23, 42, 0.18)',
     '--zk-radius-sm': vars['--glass-radius-control'] || '12px',
     '--zk-radius-md': vars['--glass-radius-surface'] || '20px',
     '--zk-radius-lg': `calc(${vars['--glass-radius-surface'] || '20px'} * 1.25)`,
@@ -383,11 +388,8 @@ export function resolveLiquidGlassTheme(cfg: LiquidGlassThemeConfig): ResolvedLi
     '--zk-ease-spring': vars['--glass-ease'] || EASINGS.spring
   };
 
-  const liquidGLTint = isDark
-    ? cfg.oledTrueBlack
-      ? 'rgba(8, 10, 18, 0.34)'
-      : 'rgba(18, 22, 34, 0.24)'
-    : 'rgba(255, 255, 255, 0.28)';
+  // Pure clear optical glass tint for liquidGL (reveals Z=0 wallpaper directly!)
+  const liquidGLTint = isDark ? 'rgba(255, 255, 255, 0.02)' : 'rgba(255, 255, 255, 0.08)';
 
   return {
     theme: built,

@@ -640,17 +640,19 @@
    ============================================================================ */
 :root[data-nova-clean-glass="true"] {
   --glass-glow: 0% !important;
+  --glass-texture: none !important;
   --nova-edge-glow: 0% !important;
   --nova-bloom: 0 !important;
 }
 
 :root[data-nova-clean-glass="true"] .zk-card,
 :root[data-nova-clean-glass="true"] .glass-liquid {
-  /* Crisp optical edge & depth shadow — zero neon/bloom halo, zero grain noise */
+  /* Pure transparent optical glass — zero opaque self-background, zero grain, zero glow */
+  background-color: transparent !important;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.24),
-    inset 0 -1px 0 rgba(255, 255, 255, 0.06),
-    0 12px 32px rgba(0, 0, 0, 0.34);
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.08),
+    0 12px 32px rgba(0, 0, 0, 0.24);
 }
 
 /* Non-mutually-exclusive Composable Visual Characters (Section 1) */
@@ -678,8 +680,10 @@
 .nova-precision-box {
   padding: 12px 14px;
   border-radius: 14px;
-  border: 1px solid rgba(148, 163, 184, 0.22);
-  background: rgba(10, 15, 28, 0.52);
+  border: 1px solid rgba(226, 238, 255, 0.22);
+  background: transparent;
+  -webkit-backdrop-filter: blur(12px) saturate(175%);
+  backdrop-filter: blur(12px) saturate(175%);
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -700,8 +704,8 @@
   align-items: center;
   padding: 6px 8px;
   border-radius: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: transparent;
   font-size: 0.74rem;
 }
 

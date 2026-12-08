@@ -44,10 +44,14 @@ import {
   AtelierChapterContextualPanel,
   type AtelierWorkspaceBridge
 } from './AtelierChapterPanels';
+import {
+  LiquidGlassStudioPanel,
+  type LegibilityReport
+} from '../liquid-glass';
 import { useNovaVisualEngine } from '../nova-visual-engine/NovaVisualContext';
 import { useNovaWallpaperEngine } from '../nova-wallpaper-engine/NovaWallpaperContext';
 
-type CenterWorkspaceMode = 'story' | 'impact' | 'compare' | 'nodes' | 'hierarchy' | 'library';
+type CenterWorkspaceMode = 'story' | 'glasscn' | 'impact' | 'compare' | 'nodes' | 'hierarchy' | 'library';
 type CompareVisualMode = 'split' | 'side-by-side' | 'overlay' | 'flicker' | 'diff-map';
 type PreviewEnvId =
   | 'active-z0'
@@ -453,7 +457,11 @@ export const NovaVisualAtelierStudio: React.FC<{
   const progressPct = Math.round((visitedChapters.length / ATELIER_STORY_CHAPTERS_20.length) * 100);
 
   return (
-    <section className="atelier-root" aria-label="Liquid Glass Studio — Nova Visual Atelier X">
+    <section
+      className="atelier-root glass-liquid glass-illuminate"
+      data-liquid-surface=""
+      aria-label="Liquid Glass Studio — Nova Visual Atelier X"
+    >
       {/* ===== 1. TOP STUDIO COMMAND BAR ===== */}
       <header className="atelier-topbar">
         <div>
@@ -464,7 +472,7 @@ export const NovaVisualAtelierStudio: React.FC<{
             </span>
             <span className="atelier-pill emerald">
               <AtelierIcons.Shield size={12} />
-              USER + AI + ENGINES · GRENSİZ &amp; GLOWSUZ
+              GLASSCN + LIQUIDGL · SAF ŞEFFAF CAM · GRENSİZ
             </span>
             <span
               id="atelier-draft-badge"
@@ -478,17 +486,17 @@ export const NovaVisualAtelierStudio: React.FC<{
             </span>
           </div>
           <h2 className="atelier-title">
-            Nova Visual Atelier X — Akıllı Görsel Yapılandırma, Optik Laboratuvar &amp; Deney Stüdyosu
+            Liquid Glass Studio · Nova Visual Atelier X
           </h2>
           <p className="atelier-subtitle">
-            20 Bölümlü Adaptif Hikaye Sihirbazı · {registry.length} Sürekli Parametre · 48 Materyal Ailesi · Z=0 Duvar Kağıdı · Impact Lab · 5-Modlu Tiyatro · 8-Modlu AI Copilot
+            Glasscn 109-Primitif + liquidGL v3 WebGPU/WebGL2 · 20 Bölüm · {registry.length} Parametre · 48 Materyal · Z=0 Doğrudan Duvar Kağıdı · AI Copilot
           </p>
         </div>
 
         <div className="atelier-topbar-actions">
-          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.75rem', cursor: 'pointer', color: '#cbd5e1' }}>
+          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.75rem', cursor: 'pointer', color: 'var(--glass-label-secondary)' }}>
             <input type="checkbox" checked={aiEnabled} onChange={(e) => setAiEnabled(e.target.checked)} />
-            AI Copilot {aiEnabled ? 'Aktif' : 'Kapalı (Çevrimdışı)'}
+            AI Copilot {aiEnabled ? 'Aktif' : 'Kapalı'}
           </label>
           <button
             id="btn-atelier-register-plugin"
@@ -515,12 +523,13 @@ export const NovaVisualAtelierStudio: React.FC<{
         <div className="atelier-mode-tabs" role="tablist" aria-label="Atelier X Çalışma Alanları">
           {(
             [
-              { id: 'story', label: 'Hikaye Sihirbazı (20 Bölüm)', icon: AtelierIcons.Story },
+              { id: 'story', label: 'Hikaye Sihirbazı (20)', icon: AtelierIcons.Story },
+              { id: 'glasscn', label: 'Glasscn + liquidGL', icon: AtelierIcons.Spark },
               { id: 'impact', label: 'Impact Lab', icon: AtelierIcons.Impact },
-              { id: 'compare', label: `Karşılaştırma Tiyatrosu (${branches.length})`, icon: AtelierIcons.Compare },
+              { id: 'compare', label: `Tiyatro (${branches.length})`, icon: AtelierIcons.Compare },
               { id: 'nodes', label: 'Düğüm Grafiği', icon: AtelierIcons.Nodes },
-              { id: 'hierarchy', label: 'Hiyerarşi (7 Katman)', icon: AtelierIcons.Layers },
-              { id: 'library', label: `Kütüphane & Doğrulama (${validation.findings.length})`, icon: AtelierIcons.Search }
+              { id: 'hierarchy', label: 'Hiyerarşi (7)', icon: AtelierIcons.Layers },
+              { id: 'library', label: `Kütüphane (${validation.findings.length})`, icon: AtelierIcons.Search }
             ] as const
           ).map((t) => {
             const Icon = t.icon;
@@ -1143,6 +1152,20 @@ export const NovaVisualAtelierStudio: React.FC<{
             />
           )}
 
+          {/* ===== MODE 1B: COMPLETE GLASSCN + LIQUIDGL ENGINE & COMPONENT STUDIO ===== */}
+          {centerMode === 'glasscn' && workspace && (
+            <LiquidGlassStudioPanel
+              config={workspace.glassConfig}
+              onChange={(updater) =>
+                workspace.onChangeGlassConfig((prev) =>
+                  typeof updater === 'function' ? updater(prev) : updater
+                )
+              }
+              legibility={workspace.legibility as LegibilityReport}
+              onNotify={notify}
+            />
+          )}
+
           {/* ===== MODE 6: COMPLETE PARAMETER LIBRARY & VALIDATION ===== */}
           {centerMode === 'library' && (
             <>
@@ -1185,7 +1208,7 @@ export const NovaVisualAtelierStudio: React.FC<{
         {/* ----- 12.3 RIGHT PANEL: DYNAMIC LIVE PREVIEW 2.0 + 12.5 CONTEXTUAL AI COPILOT ----- */}
         <aside className="atelier-right-dock" aria-label="Dynamic Live Preview 2.0 ve AI Copilot">
           {/* 7. Dynamic Live Preview 2.0 */}
-          <div className="atelier-surface">
+          <div className="atelier-surface glass-liquid glass-illuminate" data-liquid-surface="">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, gap: 6, flexWrap: 'wrap' }}>
               <strong style={{ fontSize: '0.82rem' }}>7. Dynamic Live Preview 2.0</strong>
               <div style={{ display: 'flex', gap: 5, alignItems: 'center' }}>
@@ -1213,11 +1236,11 @@ export const NovaVisualAtelierStudio: React.FC<{
               </select>
             </div>
 
-            {/* Interactive Pointer-Tracked Multi-Environment Glass Stage */}
+            {/* Interactive Pointer-Tracked Multi-Environment Pure Glass Stage */}
             <div
               className={`atelier-preview-stage ${previewExpanded ? 'expanded' : ''}`}
               style={{
-                background: PREVIEW_ENVS[previewEnv].bgCss,
+                background: previewEnv === 'active-z0' ? 'transparent' : PREVIEW_ENVS[previewEnv].bgCss,
                 filter: `brightness(${100 + draftExposure}%) contrast(${draftContrast}%) saturate(${draftSaturation}%)`
               }}
               onMouseMove={(e) => {
@@ -1230,28 +1253,29 @@ export const NovaVisualAtelierStudio: React.FC<{
               onMouseLeave={() => setPointerNorm({ x: 0.5, y: 0.35 })}
             >
               <div
-                className="atelier-preview-card"
+                className="atelier-preview-card glass-liquid glass-illuminate"
+                data-liquid-surface=""
                 style={{
                   borderRadius: draftRadius,
-                  background: `linear-gradient(${Math.round(draftValues['lighting.direction_deg'] ?? 135)}deg, rgba(255,255,255,${(draftFresnel * 0.14).toFixed(2)}), rgba(11,16,32,${draftOpacity}) 55%)`,
-                  backdropFilter: `blur(${draftBlur}px) saturate(145%)`,
+                  background: `linear-gradient(${Math.round(draftValues['lighting.direction_deg'] ?? 135)}deg, rgba(255,255,255,${(draftFresnel * 0.14).toFixed(2)}), transparent 62%)`,
+                  backdropFilter: `blur(${draftBlur}px) saturate(180%) var(--glass-optical-filter, blur(0px))`,
                   border: `${draftEdgeWidth}px solid ${simState === 'error' ? 'rgba(251,113,133,0.85)' : simState === 'focus' ? 'rgba(56,189,248,0.9)' : `rgba(226,238,255,${Math.min(0.88, draftFresnel)})`}`,
-                  boxShadow: `inset 0 1px 0 rgba(255,255,255,${(draftFresnel * 0.45).toFixed(2)}), 0 ${Math.round(draftElevation * 0.7)}px ${Math.round(draftElevation * 1.8)}px rgba(0,0,0,0.44)`,
+                  boxShadow: `inset 0 1px 0 rgba(255,255,255,${(draftFresnel * 0.5).toFixed(2)}), 0 ${Math.round(draftElevation * 0.6)}px ${Math.round(draftElevation * 1.5)}px rgba(0,0,0,0.28)`,
                   transform: simTransform,
                   transition: `transform ${Math.round(210 / Math.max(0.25, draftSpeed))}ms cubic-bezier(0.22, 1, 0.36, 1), border-color 160ms ease`
                 }}
               >
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.7rem', fontWeight: 800 }}>
-                  <span>TASLAK OPTİK CAM</span>
+                  <span>SAF LIQUID GLASS ÖNİZLEME</span>
                   <span className="atelier-pill sky atelier-mono" style={{ fontSize: '0.58rem', padding: '1px 6px' }}>
                     {simState.toUpperCase()}
                   </span>
                 </div>
-                <div className="atelier-mono" style={{ fontSize: '0.68rem', marginTop: 7, color: '#e2e8f0' }}>
+                <div className="atelier-mono" style={{ fontSize: '0.68rem', marginTop: 7, color: '#f8fafc' }}>
                   IOR {(draftValues['glass.material.ior'] ?? 1.52).toFixed(4)} · Blur {draftBlur}px · Rough {(draftValues['glass.material.roughness'] ?? 0.12).toFixed(3)}
                 </div>
-                <div className="atelier-mono" style={{ fontSize: '0.63rem', marginTop: 3, color: '#94a3b8' }}>
-                  Z=0: {wallpaper.activeWallpaper.name} · Grensiz &amp; Glowsuz
+                <div className="atelier-mono" style={{ fontSize: '0.63rem', marginTop: 3, color: '#cbd5e1' }}>
+                  Z=0: {wallpaper.activeWallpaper.name} · Şeffaf · Grensiz
                 </div>
               </div>
             </div>
