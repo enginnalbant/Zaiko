@@ -2,6 +2,7 @@ pub mod database;
 pub mod hardware_and_updater;
 pub mod inventory_expansion;
 pub mod nova_visual_core;
+pub mod nova_wallpaper_core;
 pub mod security_and_assets;
 pub mod systems_11_21;
 

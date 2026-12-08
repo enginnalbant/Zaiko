@@ -48,9 +48,14 @@ import {
 // Section 15 Architecture Split: Lightweight Nova Visual Runtime statically loaded;
 // Heavy Nova Visual Studio code-split and lazy-loaded on demand!
 import { NovaVisualProvider } from './nova-visual-engine/NovaVisualContext';
+import { NovaWallpaperProvider } from './nova-wallpaper-engine/NovaWallpaperContext';
+import { WallpaperBackdropCanvas } from './nova-wallpaper-engine/WallpaperBackdropCanvas';
 
 const LazyNovaVisualStudio = React.lazy(() =>
   import('./nova-visual-engine/NovaVisualStudio').then((m) => ({ default: m.NovaVisualStudio }))
+);
+const LazyNovaWallpaperStudio = React.lazy(() =>
+  import('./nova-wallpaper-engine/NovaWallpaperStudio').then((m) => ({ default: m.NovaWallpaperStudio }))
 );
 
 export interface WindowsNativeDesktopCapabilities {
@@ -69,7 +74,8 @@ type NavRouteId =
   | 'ai'
   | 'sync'
   | 'graph'
-  | 'studio';
+  | 'studio'
+  | 'wallpaper';
 
 const NAV_ITEMS: Array<{ id: NavRouteId; labelTr: string; shortTr: string; icon: React.FC<{ size?: number }> }> = [
   { id: 'dashboard', labelTr: 'Ana Sayfa Kokpiti', shortTr: 'Özet', icon: ZaikoSvgIcons.Dashboard },
@@ -81,7 +87,8 @@ const NAV_ITEMS: Array<{ id: NavRouteId; labelTr: string; shortTr: string; icon:
   { id: 'ai', labelTr: 'Zaiko AI Asistanı', shortTr: 'Zaiko AI', icon: ZaikoSvgIcons.AiSpark },
   { id: 'sync', labelTr: 'Senkronizasyon & Cihaz', shortTr: 'Eşitleme', icon: ZaikoSvgIcons.SyncHub },
   { id: 'graph', labelTr: 'Veritabanı & Çift Graf', shortTr: 'Çift Graf', icon: ZaikoSvgIcons.DualGraph },
-  { id: 'studio', labelTr: 'Nova Visual Engine X', shortTr: 'Nova X', icon: ZaikoSvgIcons.DisplayStudio }
+  { id: 'studio', labelTr: 'Nova Visual Engine X', shortTr: 'Nova X', icon: ZaikoSvgIcons.DisplayStudio },
+  { id: 'wallpaper', labelTr: 'Nova Wallpaper Studio', shortTr: 'Duvar Kağıdı', icon: ZaikoSvgIcons.DisplayStudio }
 ];
 
 const SIMULATED_VIEWPORTS: Array<{ id: string; labelTr: string; width: number | null; height: number | null; pointer: 'coarse' | 'fine'; platform: 'ANDROID' | 'WEB' | 'WINDOWS' }> = [
@@ -737,13 +744,15 @@ export const ZaikoMultiPlatformWorkspace: React.FC<{
     products.length > 0 ? Math.max(12, Math.round(((products.length - criticalAlertCount) / products.length) * 100)) : 100;
 
   return (
+    <NovaWallpaperProvider>
     <NovaVisualProvider activeRouteId={activeRoute}>
       <LiquidGLProvider tint={resolvedLiquidGlass.liquidGLTint}>
       <GlassEffectsRuntime
         enabled={!reducedMotion && !effectiveGlassConfig.reduceTransparency}
         opticalMode={effectiveGlassConfig.opticalMode}
       />
-      <GlassAurora animate={!reducedMotion && effectiveGlassConfig.motion !== 'still'} />
+      {/* Fundamental Architecture Rule (Section 1.1): Wallpaper Engine at Z = 0 directly behind Liquid Glass — NO intermediate visual layer */}
+      <WallpaperBackdropCanvas />
 
       <div
         className="zk-app-outer"
@@ -2344,6 +2353,21 @@ export const ZaikoMultiPlatformWorkspace: React.FC<{
                     />
                   )}
 
+                  {activeRoute === 'wallpaper' && (
+                    <Suspense
+                      fallback={
+                        <section className="zk-card" style={{ padding: 24, textAlign: 'center' }}>
+                          <strong>Nova Wallpaper Studio yükleniyor…</strong>
+                          <div style={{ fontSize: '0.78rem', color: 'var(--zk-text-secondary)', marginTop: 4 }}>
+                            Wallpaper Studio, Z=0 Runtime’dan ayrı olarak isteğe bağlı yüklenir
+                          </div>
+                        </section>
+                      }
+                    >
+                      <LazyNovaWallpaperStudio onNotify={triggerToast} />
+                    </Suspense>
+                  )}
+
                   {activeRoute === 'studio' && (
                     <>
                       <Suspense
@@ -2955,5 +2979,6 @@ export const ZaikoMultiPlatformWorkspace: React.FC<{
       </div>
     </LiquidGLProvider>
     </NovaVisualProvider>
+    </NovaWallpaperProvider>
   );
 };
