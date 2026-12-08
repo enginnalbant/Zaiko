@@ -362,70 +362,76 @@ export const GlassFloatingDock: React.FC<{
 }> = ({ items, activeId, onSelect, onQuickCommand, onToggleScheme, scheme }) => {
   return (
     <div className="zk-floating-dock-wrap" role="navigation" aria-label="Liquid Glass Hızlı Dock">
-      <LiquidGLLens
-        className="zk-dock"
-        refraction={0.022}
-        aberration={0.014}
-        frost={3.0}
-        interaction="fluid"
-        zIndex={45}
-      >
-        {items.map((item) => {
-          const Icon = item.icon;
-          const active = item.id === activeId;
-          return (
+      <div className="zk-dock glass-liquid" data-liquid-surface="">
+        <LiquidGLLens
+          className="zk-dock-lgl-backdrop"
+          refraction={0.022}
+          aberration={0.014}
+          frost={2.8}
+          interaction="none"
+          tilt={false}
+          mirrorContent={false}
+          zIndex={46}
+          aria-hidden="true"
+        />
+        <div className="zk-dock-items">
+          {items.map((item) => {
+            const Icon = item.icon;
+            const active = item.id === activeId;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                className={`zk-dock-item glass-illuminate ${active ? 'active' : ''}`}
+                onClick={() => onSelect(item.id)}
+                title={item.labelTr}
+              >
+                <Icon size={17} />
+                <span>{item.labelTr}</span>
+                {item.badge && item.badge > 0 ? (
+                  <span
+                    style={{
+                      padding: '0 6px',
+                      borderRadius: 999,
+                      fontSize: '0.67rem',
+                      fontWeight: 700,
+                      background: active ? 'rgba(255,255,255,0.28)' : 'var(--primary)',
+                      color: '#fff'
+                    }}
+                  >
+                    {item.badge}
+                  </span>
+                ) : null}
+              </button>
+            );
+          })}
+
+          {(onQuickCommand || onToggleScheme) && <div className="zk-dock-divider" />}
+
+          {onToggleScheme && (
             <button
-              key={item.id}
               type="button"
-              className={`zk-dock-item glass-illuminate ${active ? 'active' : ''}`}
-              onClick={() => onSelect(item.id)}
-              title={item.labelTr}
+              className="zk-dock-item glass-illuminate"
+              onClick={onToggleScheme}
+              title={scheme === 'dark' ? 'Açık Cam Temasına Geç' : 'Koyu Cam Temasına Geç'}
+              aria-label="Tema Değiştir"
             >
-              <Icon size={17} />
-              <span>{item.labelTr}</span>
-              {item.badge && item.badge > 0 ? (
-                <span
-                  style={{
-                    padding: '0 6px',
-                    borderRadius: 999,
-                    fontSize: '0.67rem',
-                    fontWeight: 700,
-                    background: active ? 'rgba(255,255,255,0.28)' : 'var(--primary)',
-                    color: '#fff'
-                  }}
-                >
-                  {item.badge}
-                </span>
-              ) : null}
+              <span>{scheme === 'dark' ? 'Gündüz' : 'Gece'}</span>
             </button>
-          );
-        })}
+          )}
 
-        {(onQuickCommand || onToggleScheme) && <div className="zk-dock-divider" />}
-
-        {onToggleScheme && (
-          <button
-            type="button"
-            className="zk-dock-item glass-illuminate"
-            onClick={onToggleScheme}
-            title={scheme === 'dark' ? 'Açık Cam Temasına Geç' : 'Koyu Cam Temasına Geç'}
-            aria-label="Tema Değiştir"
-          >
-            <span>{scheme === 'dark' ? 'Gündüz' : 'Gece'}</span>
-          </button>
-        )}
-
-        {onQuickCommand && (
-          <button
-            type="button"
-            className="zk-dock-item glass-illuminate"
-            onClick={onQuickCommand}
-            title="Hızlı Komut Paleti (Ctrl+K)"
-          >
-            <span className="zk-mono">⌘K</span>
-          </button>
-        )}
-      </LiquidGLLens>
+          {onQuickCommand && (
+            <button
+              type="button"
+              className="zk-dock-item glass-illuminate"
+              onClick={onQuickCommand}
+              title="Hızlı Komut Paleti (Ctrl+K)"
+            >
+              <span className="zk-mono">⌘K</span>
+            </button>
+          )}
+        </div>
+      </div>
     </div>
   );
 };

@@ -14,9 +14,10 @@
   "scripts": {
     "tokens:generate": "node tooling/codegen/generate-tokens.mjs",
     "test:domain": "node --test shared/domain-core/tests/*.test.mjs",
+    "test:nova": "node --test shared/ui-workspace/tests/*.test.mjs",
     "test:backend": "node --no-warnings --test backend/tests/*.test.mjs",
     "test:rust": "cargo test --manifest-path apps/windows/src-tauri/Cargo.toml",
-    "test:all-js": "npm run tokens:generate && npm run test:domain && npm run test:backend",
+    "test:all-js": "npm run tokens:generate && npm run test:domain && npm run test:nova && npm run test:backend",
     "dev:backend": "node backend/src/server.mjs",
     "dev:web": "npm --workspace @zaiko/web run dev",
     "dev:windows": "npm --workspace @zaiko/windows run dev",

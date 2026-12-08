@@ -210,7 +210,8 @@ export const ZaikoStatusDonutInfographic: React.FC<{
     { key: 'OUT_OF_STOCK', label: 'Tükendi / Yolda', count: outOfStock, color: 'var(--zk-brand)' },
     { key: 'EXCESS', label: 'Fazla Stok', count: excess, color: 'var(--zk-info)' }
   ];
-  const total = Math.max(1, segments.reduce((s, x) => s + x.count, 0));
+  const rawTotal = segments.reduce((s, x) => s + x.count, 0);
+  const total = Math.max(1, rawTotal);
   const r = 44;
   const c = 2 * Math.PI * r;
   let offsetAcc = 0;
@@ -256,7 +257,7 @@ export const ZaikoStatusDonutInfographic: React.FC<{
           }}
         >
           <span className="zk-num" style={{ fontSize: '1.25rem', fontWeight: 700 }}>
-            {total}
+            {rawTotal}
           </span>
           <span style={{ fontSize: '0.68rem', color: 'var(--zk-text-muted)' }}>Aktif Kalem</span>
         </div>

@@ -56,7 +56,7 @@ export const DEFAULT_LIQUIDGL_SETTINGS: LiquidGLShaderSettings = {
   interactionRadius: 0.36,
   interactionViscosity: 0.68,
   magnify: 1.03,
-  resolution: 1.35,
+  resolution: 0.75,
   tint: 'rgba(18, 22, 34, 0.22)'
 };
 
@@ -164,6 +164,10 @@ export interface LiquidGLLensProps extends React.HTMLAttributes<HTMLDivElement> 
   interaction?: 'fluid' | 'none';
   /** Explicit zIndex for stacked lenses */
   zIndex?: number;
+  /** Override 3D tilt (disable on interactive navigation docks so buttons stay rock-steady) */
+  tilt?: boolean;
+  /** Pass false to disable liquidGL content mirroring for pure glass-pane backdrop */
+  mirrorContent?: boolean;
   /** Force enable/disable GPU shader for this specific lens */
   shaderEnabled?: boolean;
   /** Callback when liquidGL finishes compiling its first GPU frame */
@@ -183,6 +187,8 @@ export const LiquidGLLens: React.FC<LiquidGLLensProps> = ({
   frost,
   interaction,
   zIndex,
+  tilt,
+  mirrorContent = false,
   shaderEnabled = true,
   onShaderReady,
   className = '',
@@ -225,6 +231,7 @@ export const LiquidGLLens: React.FC<LiquidGLLensProps> = ({
           target: `#${domId}`,
           resolution: cfg.resolution,
           zIndex,
+          content: mirrorContent ? undefined : false,
           refraction: refraction ?? cfg.refraction,
           aberration: aberration ?? cfg.aberration,
           bevelDepth: cfg.bevelDepth,
@@ -233,7 +240,7 @@ export const LiquidGLLens: React.FC<LiquidGLLensProps> = ({
           shadow: cfg.shadow,
           specular: cfg.specular,
           reveal: 'fade',
-          tilt: draggable ? false : cfg.tilt,
+          tilt: draggable ? false : (tilt ?? cfg.tilt),
           tiltFactor: cfg.tiltFactor,
           tiltEase: 360,
           draggable,
@@ -247,8 +254,17 @@ export const LiquidGLLens: React.FC<LiquidGLLensProps> = ({
             init: (inst: any) => {
               if (cancelled) return;
               setGpuActive(true);
-              const backend = inst?.renderer?.backend || hw?.recommendedBackend || 'liquidGL GPU';
-              onShaderReady?.(String(backend));
+              const backendObj = inst?.renderer?.backend;
+              const rawName =
+                typeof backendObj === 'string'
+                  ? backendObj
+                  : backendObj?.name || backendObj?.type || backendObj?.constructor?.name || '';
+              const backendLabel = /webgpu/i.test(rawName)
+                ? 'WebGPU (liquidGL v3)'
+                : /webgl/i.test(rawName)
+                  ? `${hw?.webgl2Supported ? 'WebGL2' : 'WebGL1'} (liquidGL v3)`
+                  : hw?.recommendedBackend || 'liquidGL v3 GPU';
+              onShaderReady?.(backendLabel);
             }
           }
         });
@@ -303,6 +319,8 @@ export const LiquidGLLens: React.FC<LiquidGLLensProps> = ({
     frost,
     interaction,
     draggable,
+    tilt,
+    mirrorContent,
     zIndex
   ]);
 

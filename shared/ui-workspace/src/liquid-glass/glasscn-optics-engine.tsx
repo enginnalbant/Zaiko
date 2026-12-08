@@ -320,17 +320,8 @@ export const GlassEffectsRuntime: React.FC<{
         ? null
         : new IntersectionObserver(schedule, { rootMargin: '120px' });
 
-    const stripRuntimeVars = (s: string) =>
-      s.replace(/--glass-(?:press-[xy]|light-angle|optical-filter|surface-depth)\s*:[^;]*(?:;|$)/g, '').trim();
-
     const mutationObserver = new MutationObserver((records) => {
-      const relevant = records.some((r) => {
-        if (svg.contains(r.target)) return false;
-        if (r.type === 'attributes' && r.attributeName === 'style' && r.target instanceof HTMLElement) {
-          return stripRuntimeVars(r.oldValue || '') !== stripRuntimeVars(r.target.getAttribute('style') || '');
-        }
-        return true;
-      });
+      const relevant = records.some((r) => !svg.contains(r.target));
       if (relevant) schedule();
     });
 
@@ -365,8 +356,7 @@ export const GlassEffectsRuntime: React.FC<{
       childList: true,
       subtree: true,
       attributes: true,
-      attributeOldValue: true,
-      attributeFilter: ['class', 'style', 'data-liquid-surface', 'data-glass-optics', 'data-glass-reduce-transparency']
+      attributeFilter: ['class', 'data-liquid-surface', 'data-glass-optics', 'data-glass-reduce-transparency']
     });
     prefMedia.forEach((m) => m.addEventListener('change', schedule));
     window.addEventListener('focus', syncWindowActivity);

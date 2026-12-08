@@ -45,6 +45,7 @@ import {
   SingleItemCreationWizardModal,
   UnifiedMovementAndOcrModal
 } from './components/InventoryExpansionWizards';
+import { NovaVisualProvider, NovaVisualStudio } from './nova-visual-engine';
 
 export interface WindowsNativeDesktopCapabilities {
   isWindowsDesktop: boolean;
@@ -74,7 +75,7 @@ const NAV_ITEMS: Array<{ id: NavRouteId; labelTr: string; shortTr: string; icon:
   { id: 'ai', labelTr: 'Zaiko AI Asistanı', shortTr: 'Zaiko AI', icon: ZaikoSvgIcons.AiSpark },
   { id: 'sync', labelTr: 'Senkronizasyon & Cihaz', shortTr: 'Eşitleme', icon: ZaikoSvgIcons.SyncHub },
   { id: 'graph', labelTr: 'Veritabanı & Çift Graf', shortTr: 'Çift Graf', icon: ZaikoSvgIcons.DualGraph },
-  { id: 'studio', labelTr: 'Liquid Glass • liquidGL Stüdyo', shortTr: 'Stüdyo', icon: ZaikoSvgIcons.DisplayStudio }
+  { id: 'studio', labelTr: 'Nova Visual Engine Stüdyo', shortTr: 'Nova Stüdyo', icon: ZaikoSvgIcons.DisplayStudio }
 ];
 
 const SIMULATED_VIEWPORTS: Array<{ id: string; labelTr: string; width: number | null; height: number | null; pointer: 'coarse' | 'fine'; platform: 'ANDROID' | 'WEB' | 'WINDOWS' }> = [
@@ -136,7 +137,7 @@ export const ZaikoMultiPlatformWorkspace: React.FC<{
   const [pageIndex, setPageIndex] = useState<number>(0);
   const [selectedPartIds, setSelectedPartIds] = useState<string[]>([]);
   const [bulkTagInput, setBulkTagInput] = useState('');
-  const [hiddenCols, setHiddenCols] = useState<Record<string, boolean>>({});
+  const [hiddenCols, setHiddenCols] = useState<Record<string, boolean>>({ incoming: true, unitCost: true });
   const [expansionModal, setExpansionModal] = useState<
     null | { kind: 'BULK_INTAKE' | 'SINGLE_ITEM_WIZARD' | 'RICH_DETAIL' | 'UNIFIED_MOVEMENT'; partId?: string; movementType?: string }
   >(null);
@@ -248,11 +249,45 @@ export const ZaikoMultiPlatformWorkspace: React.FC<{
     [fontTreeId, monoTreeId, fontScale]
   );
 
+  const effectiveGlassConfig = useMemo<LiquidGlassThemeConfig>(
+    () => ({
+      ...glassConfig,
+      highContrast,
+      oledTrueBlack: glassConfig.oledTrueBlack || themeMode === 'oled',
+      scheme:
+        themeMode === 'light'
+          ? 'light'
+          : themeMode === 'oled'
+            ? 'dark'
+            : themeMode === 'system'
+              ? liveWindowSize.sysDark
+                ? 'dark'
+                : 'light'
+              : glassConfig.scheme
+    }),
+    [glassConfig, highContrast, themeMode, liveWindowSize.sysDark]
+  );
+
+  const resolvedLiquidGlass = useMemo(
+    () => resolveLiquidGlassTheme(effectiveGlassConfig),
+    [effectiveGlassConfig]
+  );
+
   useEffect(() => {
     const root = document.documentElement;
     Object.entries(resolvedColor.domDataset).forEach(([k, v]) => root.setAttribute(k, v));
-    root.setAttribute('data-reduced-motion', String(reducedMotion));
+    root.setAttribute('data-theme', effectiveGlassConfig.scheme);
+    root.classList.toggle('dark', effectiveGlassConfig.scheme === 'dark');
+    root.classList.toggle('light', effectiveGlassConfig.scheme === 'light');
+    root.setAttribute('data-reduced-motion', String(reducedMotion || effectiveGlassConfig.motion === 'still'));
     root.setAttribute('data-oled-guard', String(resolvedColor.oledPixelShiftGuard));
+    if (effectiveGlassConfig.reduceTransparency) {
+      root.setAttribute('data-glass-reduce-transparency', 'true');
+    } else {
+      root.removeAttribute('data-glass-reduce-transparency');
+    }
+
+    Object.entries(resolvedLiquidGlass.cssVariables).forEach(([k, v]) => root.style.setProperty(k, v));
     Object.entries(resolvedTypography.cssVariables).forEach(([k, v]) => root.style.setProperty(k, v));
 
     resolvedTypography.fontStylesheetUrls.forEach((url) => {
@@ -265,7 +300,7 @@ export const ZaikoMultiPlatformWorkspace: React.FC<{
         document.head.appendChild(link);
       }
     });
-  }, [resolvedColor, resolvedTypography, reducedMotion]);
+  }, [resolvedColor, resolvedLiquidGlass, effectiveGlassConfig, resolvedTypography, reducedMotion]);
 
   // Adaptive Viewport Computation (Live or Preview Simulator)
   const simPreset = SIMULATED_VIEWPORTS.find((s) => s.id === simViewportId) || SIMULATED_VIEWPORTS[0];
@@ -684,290 +719,445 @@ export const ZaikoMultiPlatformWorkspace: React.FC<{
     );
   };
 
+  const toggleLightDark = () => {
+    const next = effectiveGlassConfig.scheme === 'dark' ? 'light' : 'dark';
+    setThemeMode(next);
+    setGlassConfig((prev) => ({ ...prev, scheme: next, oledTrueBlack: false }));
+  };
+
+  const healthyPct = products.length > 0 ? Math.round((kpis.healthyCount / products.length) * 100) : 100;
+  const syncPct = coordinator.connectionState === 'LIVE_SSE' ? 100 : pendingOutboxCount > 0 ? 74 : 88;
+  const stockReadinessPct =
+    products.length > 0 ? Math.max(12, Math.round(((products.length - criticalAlertCount) / products.length) * 100)) : 100;
+
   return (
-    <div
-      className="zk-app-outer"
-      style={
-        {
-          '--zk-gutter': `${viewportProfile.gutterPx}px`,
-          '--zk-inspector-w': `${viewportProfile.inspectorWidthPx}px`,
-          '--zk-kpi-cols': String(viewportProfile.kpiColumns),
-          '--zk-touch-min': `${viewportProfile.minTouchTargetPx}px`
-        } as React.CSSProperties
-      }
-    >
-      {/* Windows 11 Native Precision Custom Titlebar when running in Windows Client */}
-      {platformKind === 'WINDOWS' && (
-        <header className="zk-win-titlebar" data-tauri-drag-region="true">
-          <div className="zk-win-titlebar-left">
-            <ZaikoSvgIcons.BrandMark size={18} />
-            <span>Zaiko Masaüstü Komuta Merkezi • Windows (Tauri 2 + Yerel Çift SQLite WAL)</span>
-            <span className="zk-badge neutral" style={{ fontSize: '0.67rem', padding: '1px 7px' }}>
-              HID Barkod & ZPL Yazıcı Hazır
+    <NovaVisualProvider activeRouteId={activeRoute}>
+      <LiquidGLProvider tint={resolvedLiquidGlass.liquidGLTint}>
+      <GlassEffectsRuntime
+        enabled={!reducedMotion && !effectiveGlassConfig.reduceTransparency}
+        opticalMode={effectiveGlassConfig.opticalMode}
+      />
+      <GlassAurora animate={!reducedMotion && effectiveGlassConfig.motion !== 'still'} />
+
+      <div
+        className="zk-app-outer"
+        style={
+          {
+            '--zk-gutter': `${viewportProfile.gutterPx}px`,
+            '--zk-inspector-w': `${viewportProfile.inspectorWidthPx}px`,
+            '--zk-kpi-cols': String(viewportProfile.kpiColumns),
+            '--zk-touch-min': `${viewportProfile.minTouchTargetPx}px`
+          } as React.CSSProperties
+        }
+      >
+        {/* Windows 11 Frameless Liquid Glass Titlebar when running in Windows Client */}
+        {platformKind === 'WINDOWS' && (
+          <header className="zk-win-titlebar" data-tauri-drag-region="true">
+            <div className="zk-win-titlebar-left">
+              <ZaikoSvgIcons.BrandMark size={20} />
+              <span>Zaiko Liquid Glass Masaüstü • Windows (Native Rust + Çift SQLite WAL)</span>
+              <span className="zk-badge neutral" style={{ fontSize: '0.67rem', padding: '1px 7px' }}>
+                HID Barkod &amp; ZPL • liquidGL
+              </span>
+            </div>
+            <div className="zk-win-controls">
+              <button type="button" className="zk-win-ctrl-btn" aria-label="Küçült" title="Küçült">
+                —
+              </button>
+              <button type="button" className="zk-win-ctrl-btn" aria-label="Ekranı Kapla" title="Ekranı Kapla">
+                □
+              </button>
+              <button type="button" className="zk-win-ctrl-btn close" aria-label="Kapat" title="Kapat">
+                ✕
+              </button>
+            </div>
+          </header>
+        )}
+
+        {/* Optional Viewport Simulator Strip when testing responsive device breakpoints */}
+        {simViewportId !== 'AUTO' && (
+          <div
+            className="glass-subtle"
+            style={{
+              padding: '6px 16px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              fontSize: '0.78rem',
+              zIndex: 18
+            }}
+          >
+            <span>
+              Canlı Ekran Boyutlandırma Önizlemesi: <strong>{viewportProfile.labelTr}</strong> ({viewportProfile.widthPx}×{viewportProfile.heightPx}px •{' '}
+              {viewportProfile.paneCount} Bölme • Dokunma Hedefi ≥{viewportProfile.minTouchTargetPx}px)
             </span>
-          </div>
-          <div className="zk-win-controls">
-            <button type="button" className="zk-win-ctrl-btn" aria-label="Küçült" title="Küçült">
-              —
-            </button>
-            <button type="button" className="zk-win-ctrl-btn" aria-label="Ekranı Kapla" title="Ekranı Kapla">
-              □
-            </button>
-            <button type="button" className="zk-win-ctrl-btn close" aria-label="Kapat" title="Kapat">
-              ✕
+            <button type="button" className="zk-btn sm" onClick={() => setSimViewportId('AUTO')}>
+              Gerçek Ekrana Dön
             </button>
           </div>
-        </header>
-      )}
+        )}
 
-      {/* Optional Viewport Simulator Strip when testing responsive device breakpoints */}
-      {simViewportId !== 'AUTO' && (
-        <div
-          style={{
-            padding: '5px 14px',
-            background: 'var(--zk-brand-container)',
-            borderBottom: '1px solid var(--zk-border)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            fontSize: '0.78rem'
-          }}
-        >
-          <span>
-            Canlı Ekran Boyutlandırma Önizlemesi: <strong>{viewportProfile.labelTr}</strong> ({viewportProfile.widthPx}×{viewportProfile.heightPx}px •{' '}
-            {viewportProfile.paneCount} Bölme • Dokunma Hedefi ≥{viewportProfile.minTouchTargetPx}px)
-          </span>
-          <button type="button" className="zk-btn sm" onClick={() => setSimViewportId('AUTO')}>
-            Gerçek Ekrana Dön
-          </button>
-        </div>
-      )}
+        <div className={`zk-sim-stage ${simViewportId !== 'AUTO' ? 'constrained' : ''}`}>
+          <div
+            className="zk-shell-frame"
+            style={{
+              maxWidth: simPreset.width ? `${simPreset.width}px` : '100%',
+              maxHeight: simPreset.height ? `${simPreset.height}px` : '100%'
+            }}
+          >
+            <div className="zk-shell-body">
+              {/* Detached Floating Liquid Glass Sidebar / Rail */}
+              {!isCompactPhone && (
+                <nav
+                  className={`zk-sidebar glass-liquid glass-illuminate ${isRail ? 'rail' : ''}`}
+                  data-liquid-surface=""
+                  aria-label="Zaiko Ana Navigasyon"
+                >
+                  <div className="zk-brand-header">
+                    <ZaikoSvgIcons.BrandMark size={32} />
+                    {!isRail && (
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+                          <span style={{ fontWeight: 800, fontSize: '1.04rem', letterSpacing: '-0.025em' }}>ZAIKO</span>
+                          <span className="zk-brand-jp-pill">在庫</span>
+                        </div>
+                        <div style={{ fontSize: '0.7rem', color: 'var(--glass-label-secondary)' }}>
+                          {platformKind === 'WINDOWS' ? 'Windows Liquid OS' : 'Liquid Glass PWA'}
+                        </div>
+                      </div>
+                    )}
+                  </div>
 
-      <div className={`zk-sim-stage ${simViewportId !== 'AUTO' ? 'constrained' : ''}`}>
-        <div
-          className="zk-shell-frame"
-          style={{
-            maxWidth: simPreset.width ? `${simPreset.width}px` : '100%',
-            maxHeight: simPreset.height ? `${simPreset.height}px` : '100%'
-          }}
-        >
-          <div className="zk-shell-body">
-            {/* Sidebar / Rail Navigation for Tablet, Laptop, PC & 4K */}
-            {!isCompactPhone && (
-              <nav className={`zk-sidebar ${isRail ? 'rail' : ''}`} aria-label="Zaiko Ana Navigasyon">
-                <div className="zk-brand-header">
-                  <ZaikoSvgIcons.BrandMark size={28} />
+                  <div className="zk-nav-list">
+                    {NAV_ITEMS.map((item) => {
+                      const Icon = item.icon;
+                      const active = activeRoute === item.id;
+                      const badge =
+                        item.id === 'inventory' && criticalAlertCount > 0
+                          ? criticalAlertCount
+                          : item.id === 'sync' && pendingOutboxCount > 0
+                            ? pendingOutboxCount
+                            : 0;
+                      return (
+                        <button
+                          id={`nav-btn-${item.id}`}
+                          key={item.id}
+                          type="button"
+                          className={`zk-nav-item glass-illuminate ${active ? 'active' : ''}`}
+                          onClick={() => setActiveRoute(item.id)}
+                        >
+                          <span className="zk-nav-icon-pill">
+                            <Icon size={17} />
+                          </span>
+                          <span>{isRail ? item.shortTr : item.labelTr}</span>
+                          {badge > 0 && <span className="zk-nav-badge">{badge}</span>}
+                        </button>
+                      );
+                    })}
+                  </div>
+
                   {!isRail && (
-                    <div>
-                      <div style={{ fontWeight: 700, fontSize: '1.02rem', letterSpacing: '-0.02em' }}>ZAIKO</div>
-                      <div style={{ fontSize: '0.7rem', color: 'var(--zk-text-muted)' }}>
-                        {platformKind === 'WINDOWS' ? 'Windows İstasyonu' : 'Web PWA İstemcisi'}
+                    <div
+                      style={{
+                        padding: '12px 13px',
+                        borderTop: '1px solid color-mix(in oklch, var(--glass-label) 10%, transparent)',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 8,
+                        fontSize: '0.73rem',
+                        color: 'var(--glass-label-secondary)'
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                          <span className="zk-live-dot" />
+                          Eşitleme
+                        </span>
+                        <strong style={{ color: coordinator.connectionState === 'LIVE_SSE' ? 'var(--zk-success)' : 'var(--zk-warning)' }}>
+                          {coordinator.connectionState === 'LIVE_SSE' ? 'Canlı SSE' : coordinator.connectionState}
+                        </strong>
+                      </div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                        <span>Optik / FPS:</span>
+                        <span className="zk-mono">
+                          {effectiveGlassConfig.material.toUpperCase()} • {fpsStats.targetRefreshHz}Hz
+                        </span>
+                      </div>
+                      <div style={{ display: 'flex', gap: 5, alignItems: 'center', justifyContent: 'space-between' }}>
+                        {ZAIKO_GLASS_PALETTES.slice(0, 6).map((p) => (
+                          <button
+                            key={p.id}
+                            type="button"
+                            title={`Palet: ${p.titleTr}`}
+                            aria-label={`Palet ${p.titleTr}`}
+                            onClick={() => setGlassConfig((prev) => ({ ...prev, palette: p.id, customHue: null }))}
+                            style={{
+                              width: 20,
+                              height: 20,
+                              borderRadius: 999,
+                              background: p.swatchPrimary,
+                              border:
+                                effectiveGlassConfig.palette === p.id
+                                  ? '2px solid var(--glass-label)'
+                                  : '1px solid rgba(255,255,255,0.35)',
+                              cursor: 'pointer',
+                              transition: 'transform 180ms ease'
+                            }}
+                          />
+                        ))}
                       </div>
                     </div>
                   )}
-                </div>
-
-                <div className="zk-nav-list">
-                  {NAV_ITEMS.map((item) => {
-                    const Icon = item.icon;
-                    const active = activeRoute === item.id;
-                    const badge =
-                      item.id === 'inventory' && criticalAlertCount > 0
-                        ? criticalAlertCount
-                        : item.id === 'sync' && pendingOutboxCount > 0
-                          ? pendingOutboxCount
-                          : 0;
-                    return (
-                      <button
-                        id={`nav-btn-${item.id}`}
-                        key={item.id}
-                        type="button"
-                        className={`zk-nav-item ${active ? 'active' : ''}`}
-                        onClick={() => setActiveRoute(item.id)}
-                      >
-                        <Icon size={19} />
-                        <span>{isRail ? item.shortTr : item.labelTr}</span>
-                        {badge > 0 && <span className="zk-nav-badge">{badge}</span>}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {!isRail && (
-                  <div style={{ padding: 12, borderTop: '1px solid var(--zk-border)', fontSize: '0.74rem', color: 'var(--zk-text-secondary)' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
-                      <span>Eşitleme:</span>
-                      <strong style={{ color: coordinator.connectionState === 'LIVE_SSE' ? 'var(--zk-success)' : 'var(--zk-warning)' }}>
-                        {coordinator.connectionState === 'LIVE_SSE' ? 'Canlı SSE Aktif' : coordinator.connectionState}
-                      </strong>
-                    </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                      <span>Kare Hızı / Gamut:</span>
-                      <span className="zk-mono">
-                        {fpsStats.targetRefreshHz}Hz • {resolvedColor.activeGamut === 'display-p3' ? 'P3' : 'sRGB'}
-                      </span>
-                    </div>
-                  </div>
-                )}
-              </nav>
-            )}
-
-            {/* Center Primary Workspace + Optional Sticky 3rd-Pane Inspector */}
-            <div className="zk-workspace-col">
-              <header className="zk-topbar">
-                <div className="zk-topbar-title">
-                  <h1>{NAV_ITEMS.find((n) => n.id === activeRoute)?.labelTr || 'Zaiko'}</h1>
-                  <div className="zk-topbar-subtitle">
-                    {viewportProfile.labelTr} • {resolvedColor.summaryTr}
-                  </div>
-                </div>
-
-                <div className="zk-topbar-actions">
-                  <button
-                    id="btn-open-command-palette"
-                    type="button"
-                    className="zk-btn sm ghost"
-                    onClick={() => setActiveModal({ kind: 'CMD_PALETTE' })}
-                    title="Hızlı Komut Paleti (Ctrl+K)"
-                  >
-                    <ZaikoSvgIcons.Search size={15} /> Komut Paleti <span className="zk-mono">Ctrl+K</span>
-                  </button>
-
-                  {platformKind === 'WINDOWS' && (
-                    <button
-                      id="btn-simulate-hid-scan"
-                      type="button"
-                      className="zk-btn sm"
-                      onClick={() => handleSimulateBarcodeScan('8690001000104')}
-                      title="USB HID Lazer Barkod Okuyucu Simülasyonu"
-                    >
-                      <ZaikoSvgIcons.Barcode size={15} /> HID Barkod Okut
-                    </button>
-                  )}
-
-                  <button
-                    id="btn-quick-new-product"
-                    type="button"
-                    className="zk-btn sm primary"
-                    onClick={() => {
-                      setShakeError(null);
-                      setActiveModal({ kind: 'PRODUCT_CREATE' });
-                    }}
-                  >
-                    <ZaikoSvgIcons.Plus size={15} /> Ürün Ekle
-                  </button>
-                </div>
-              </header>
-
-              {coordinator.lastDeltaBannerTr && (
-                <div
-                  role="status"
-                  style={{
-                    padding: '6px 20px',
-                    background: 'var(--zk-info-bg)',
-                    color: 'var(--zk-info-fg)',
-                    fontSize: '0.79rem',
-                    fontWeight: 600,
-                    borderBottom: '1px solid var(--zk-border)',
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center'
-                  }}
-                >
-                  <span>{coordinator.lastDeltaBannerTr}</span>
-                  <span className="zk-mono">Cursor: {snap?.cursor || 'cur_0'}</span>
-                </div>
+                </nav>
               )}
 
-              <div className="zk-main-split">
-                <main className="zk-scroll-canvas zk-route-stage" key={activeRoute}>
-                  {/* ===================== 1. DASHBOARD COCKPIT ===================== */}
-                  {activeRoute === 'dashboard' && (
-                    <>
-                      <section className="zk-kpi-grid" aria-label="Temel Envanter Göstergeleri">
-                        <button
-                          type="button"
-                          className="zk-kpi-card zk-stagger-item"
-                          style={{ animationDelay: '0ms' }}
-                          onClick={() => {
-                            setStatusFilter(null);
-                            setActiveRoute('inventory');
-                          }}
-                        >
-                          <div className="zk-kpi-label">
-                            <span>Kullanılabilir Stok</span>
-                            <span className="zk-badge healthy">Canlı</span>
+              {/* Center Primary Workspace + Optional Sticky 3rd-Pane Inspector */}
+              <div className="zk-workspace-col">
+                <header className="zk-topbar glass-liquid glass-illuminate" data-liquid-surface="">
+                  <div className="zk-topbar-title">
+                    <h1>{NAV_ITEMS.find((n) => n.id === activeRoute)?.labelTr || 'Zaiko'}</h1>
+                    <div className="zk-topbar-subtitle">
+                      <span>{viewportProfile.labelTr}</span>
+                      <span>•</span>
+                      <span>
+                        Glasscn {ZAIKO_GLASS_MATERIALS.find((m) => m.id === effectiveGlassConfig.material)?.titleTr}
+                      </span>
+                      <span>•</span>
+                      <span>{resolvedColor.activeGamut === 'display-p3' ? 'DCI-P3' : 'sRGB'}</span>
+                    </div>
+                  </div>
+
+                  <div className="zk-topbar-actions">
+                    <button
+                      id="btn-open-command-palette"
+                      type="button"
+                      className="zk-btn sm ghost"
+                      onClick={() => setActiveModal({ kind: 'CMD_PALETTE' })}
+                      title="Hızlı Komut Paleti (Ctrl+K)"
+                    >
+                      <ZaikoSvgIcons.Search size={15} /> Komut <span className="zk-mono">Ctrl+K</span>
+                    </button>
+
+                    <GlassIconButton
+                      id="btn-quick-scheme-toggle"
+                      onClick={toggleLightDark}
+                      title={effectiveGlassConfig.scheme === 'dark' ? 'Açık Cam Teması' : 'Koyu Cam Teması'}
+                      aria-label="Açık / Koyu Liquid Glass Değiştir"
+                    >
+                      {effectiveGlassConfig.scheme === 'dark' ? <ZaikoSvgIcons.Sun size={17} /> : <ZaikoSvgIcons.Moon size={17} />}
+                    </GlassIconButton>
+
+                    <GlassIconButton
+                      id="btn-quick-glass-studio"
+                      active={activeRoute === 'studio'}
+                      onClick={() => setActiveRoute('studio')}
+                      title="Liquid Glass & liquidGL Stüdyo"
+                      aria-label="Liquid Glass Stüdyo"
+                    >
+                      <ZaikoSvgIcons.DisplayStudio size={17} />
+                    </GlassIconButton>
+
+                    {platformKind === 'WINDOWS' && (
+                      <button
+                        id="btn-simulate-hid-scan"
+                        type="button"
+                        className="zk-btn sm"
+                        onClick={() => handleSimulateBarcodeScan('8690001000104')}
+                        title="USB HID Lazer Barkod Okuyucu Simülasyonu"
+                      >
+                        <ZaikoSvgIcons.Barcode size={15} /> HID Okut
+                      </button>
+                    )}
+
+                    <button
+                      id="btn-quick-new-product"
+                      type="button"
+                      className="zk-btn sm primary glass-prominent"
+                      onClick={() => {
+                        setShakeError(null);
+                        setActiveModal({ kind: 'PRODUCT_CREATE' });
+                      }}
+                    >
+                      <ZaikoSvgIcons.Plus size={15} /> Ürün Ekle
+                    </button>
+                  </div>
+                </header>
+
+                {coordinator.lastDeltaBannerTr && (
+                  <div
+                    role="status"
+                    className="glass-subtle"
+                    style={{
+                      padding: '7px 16px',
+                      borderRadius: 14,
+                      color: 'var(--zk-info-fg)',
+                      fontSize: '0.79rem',
+                      fontWeight: 600,
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center'
+                    }}
+                  >
+                    <span>{coordinator.lastDeltaBannerTr}</span>
+                    <span className="zk-mono">Cursor: {snap?.cursor || 'cur_0'}</span>
+                  </div>
+                )}
+
+                <div className="zk-main-split">
+                  <main className="zk-scroll-canvas zk-route-stage" key={activeRoute}>
+                    {/* ===================== 1. LIQUID GLASS DASHBOARD COCKPIT ===================== */}
+                    {activeRoute === 'dashboard' && (
+                      <>
+                        {/* Signature Liquid Glass Spatial Hero with Glasscn Activity Rings */}
+                        <LiquidGlassSurface variant="liquid" tilt className="zk-hero-glass zk-stagger-item">
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                              <span className="zk-brand-jp-pill" style={{ fontSize: '0.73rem', padding: '3px 10px' }}>
+                                在庫 • LIQUID GLASS OS
+                              </span>
+                              <span className="zk-badge healthy">Glasscn + liquidGL v3 Aktif</span>
+                              <span className="zk-badge info">{fpsStats.targetRefreshHz}Hz Optik Motor</span>
+                            </div>
+                            <h2 style={{ fontSize: '1.46rem', fontWeight: 800, letterSpacing: '-0.03em', lineHeight: 1.18 }}>
+                              Anlık Çoklu İstemci Envanter &amp; Operasyon Komuta Merkezi
+                            </h2>
+                            <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--glass-label-secondary)', maxWidth: 560 }}>
+                              Snell yasası mercek kırılımı, gerçek zamanlı WebGPU/WebGL sıvı cam yüzeyi ve salt-eklemeli stok defteri tek çatı altında.
+                            </p>
+                            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 4 }}>
+                              <button
+                                type="button"
+                                className="zk-btn sm primary glass-prominent"
+                                onClick={() => setExpansionModal({ kind: 'SINGLE_ITEM_WIZARD' })}
+                              >
+                                <ZaikoSvgIcons.Plus size={15} /> 9 Adımda Stok Kartı
+                              </button>
+                              <button
+                                type="button"
+                                className="zk-btn sm"
+                                onClick={() => setExpansionModal({ kind: 'BULK_INTAKE' })}
+                              >
+                                Toplu Excel / CSV Aktarım
+                              </button>
+                              <button
+                                type="button"
+                                className="zk-btn sm"
+                                onClick={() => setExpansionModal({ kind: 'UNIFIED_MOVEMENT', partId: selectedProduct?.partId, movementType: 'STOCK_RECEIPT' })}
+                              >
+                                Birleşik Hareket &amp; OCR
+                              </button>
+                              <button
+                                type="button"
+                                className="zk-btn sm ghost"
+                                onClick={() => setActiveRoute('studio')}
+                              >
+                                <ZaikoSvgIcons.DisplayStudio size={15} /> Liquid Glass Stüdyo
+                              </button>
+                            </div>
                           </div>
-                          <div className="zk-kpi-value">
-                            <ZaikoAnimatedNumber
-                              value={Math.round(kpis.totalAvailableMilli / 1000)}
-                              reducedMotion={reducedMotion}
+
+                          <div style={{ display: 'flex', justifyContent: 'center' }}>
+                            <GlassActivityRings
+                              size={150}
+                              centerLabel={`%${stockReadinessPct}`}
+                              centerSub="Hazırlık"
+                              rings={[
+                                { label: 'Stok Sağlığı', valuePct: healthyPct, color: 'var(--primary)' },
+                                { label: 'Canlı Eşitleme', valuePct: syncPct, color: 'var(--zk-success)' },
+                                { label: 'İkmal Güvenliği', valuePct: stockReadinessPct, color: 'var(--zk-info)' }
+                              ]}
                             />
                           </div>
-                          <div className="zk-kpi-sub">{kpis.totalActiveProducts} aktif stok kalemi</div>
-                        </button>
+                        </LiquidGlassSurface>
 
-                        <button
-                          type="button"
-                          className="zk-kpi-card zk-stagger-item"
-                          style={{ animationDelay: '32ms' }}
-                          onClick={() => {
-                            setStatusFilter('CRITICAL');
-                            setActiveRoute('inventory');
-                          }}
-                        >
-                          <div className="zk-kpi-label">
-                            <span>Kritik & Tükenen</span>
-                            <span className={`zk-badge ${criticalAlertCount > 0 ? 'critical' : 'healthy'}`}>
-                              {criticalAlertCount > 0 ? 'Öncelikli' : 'Normal'}
-                            </span>
-                          </div>
-                          <div className="zk-kpi-value">
-                            <ZaikoAnimatedNumber value={criticalAlertCount} reducedMotion={reducedMotion} />
-                          </div>
-                          <div className="zk-kpi-sub">
-                            {kpis.criticalStockCount} kritik • {kpis.outOfStockCount} tükenen/yolda
-                          </div>
-                        </button>
+                        <section className="zk-kpi-grid" aria-label="Temel Envanter Göstergeleri">
+                          <button
+                            type="button"
+                            data-liquid-surface=""
+                            className="zk-kpi-card glass-illuminate zk-stagger-item"
+                            style={{ animationDelay: '0ms' }}
+                            onClick={() => {
+                              setStatusFilter(null);
+                              setActiveRoute('inventory');
+                            }}
+                          >
+                            <div className="zk-kpi-label">
+                              <span>Kullanılabilir Stok</span>
+                              <span className="zk-badge healthy">Canlı</span>
+                            </div>
+                            <div className="zk-kpi-value">
+                              <ZaikoAnimatedNumber
+                                value={Math.round(kpis.totalAvailableMilli / 1000)}
+                                reducedMotion={reducedMotion}
+                              />
+                            </div>
+                            <div className="zk-kpi-sub">{kpis.totalActiveProducts} aktif stok kalemi</div>
+                          </button>
 
-                        <button
-                          type="button"
-                          className="zk-kpi-card zk-stagger-item"
-                          style={{ animationDelay: '64ms' }}
-                          onClick={() => setActiveRoute('analytics')}
-                        >
-                          <div className="zk-kpi-label">
-                            <span>Toplam Stok Değeri</span>
-                            <span className="zk-badge neutral">TRY</span>
-                          </div>
-                          <div className="zk-kpi-value">
-                            <ZaikoAnimatedNumber
-                              value={kpis.totalValuationMinor}
-                              formatter={(v) => MinorMoney.format(Math.round(v), 'TRY')}
-                              reducedMotion={reducedMotion}
-                            />
-                          </div>
-                          <div className="zk-kpi-sub">Tam sayı kuruş hassasiyetli değerleme</div>
-                        </button>
+                          <button
+                            type="button"
+                            data-liquid-surface=""
+                            className="zk-kpi-card glass-illuminate zk-stagger-item"
+                            style={{ animationDelay: '36ms' }}
+                            onClick={() => {
+                              setStatusFilter('CRITICAL');
+                              setActiveRoute('inventory');
+                            }}
+                          >
+                            <div className="zk-kpi-label">
+                              <span>Kritik &amp; Tükenen</span>
+                              <span className={`zk-badge ${criticalAlertCount > 0 ? 'critical' : 'healthy'}`}>
+                                {criticalAlertCount > 0 ? 'Öncelikli' : 'Normal'}
+                              </span>
+                            </div>
+                            <div className="zk-kpi-value">
+                              <ZaikoAnimatedNumber value={criticalAlertCount} reducedMotion={reducedMotion} />
+                            </div>
+                            <div className="zk-kpi-sub">
+                              {kpis.criticalStockCount} kritik • {kpis.outOfStockCount} tükenen/yolda
+                            </div>
+                          </button>
 
-                        <button
-                          type="button"
-                          className="zk-kpi-card zk-stagger-item"
-                          style={{ animationDelay: '96ms' }}
-                          onClick={() => setActiveRoute('sync')}
-                        >
-                          <div className="zk-kpi-label">
-                            <span>Çoklu İstemci Ağı</span>
-                            <span className={`zk-badge ${coordinator.connectionState === 'LIVE_SSE' ? 'healthy' : 'warning'}`}>
-                              {coordinator.connectionState === 'LIVE_SSE' ? 'Anlık' : 'Kuyrukta'}
-                            </span>
-                          </div>
-                          <div className="zk-kpi-value">
-                            {(snap?.devices || []).filter((d: any) => d.status === 'ACTIVE').length} Cihaz
-                          </div>
-                          <div className="zk-kpi-sub">Android • Web PWA • Windows Masaüstü</div>
-                        </button>
-                      </section>
+                          <button
+                            type="button"
+                            data-liquid-surface=""
+                            className="zk-kpi-card glass-illuminate zk-stagger-item"
+                            style={{ animationDelay: '72ms' }}
+                            onClick={() => setActiveRoute('analytics')}
+                          >
+                            <div className="zk-kpi-label">
+                              <span>Toplam Stok Değeri</span>
+                              <span className="zk-badge neutral">TRY</span>
+                            </div>
+                            <div className="zk-kpi-value">
+                              <ZaikoAnimatedNumber
+                                value={kpis.totalValuationMinor}
+                                formatter={(v) => MinorMoney.format(Math.round(v), 'TRY')}
+                                reducedMotion={reducedMotion}
+                              />
+                            </div>
+                            <div className="zk-kpi-sub">Tam sayı kuruş hassasiyetli değerleme</div>
+                          </button>
+
+                          <button
+                            type="button"
+                            data-liquid-surface=""
+                            className="zk-kpi-card glass-illuminate zk-stagger-item"
+                            style={{ animationDelay: '108ms' }}
+                            onClick={() => setActiveRoute('sync')}
+                          >
+                            <div className="zk-kpi-label">
+                              <span>Çoklu İstemci Ağı</span>
+                              <span className={`zk-badge ${coordinator.connectionState === 'LIVE_SSE' ? 'healthy' : 'warning'}`}>
+                                {coordinator.connectionState === 'LIVE_SSE' ? 'Anlık' : 'Kuyrukta'}
+                              </span>
+                            </div>
+                            <div className="zk-kpi-value">
+                              {(snap?.devices || []).filter((d: any) => d.status === 'ACTIVE').length} Cihaz
+                            </div>
+                            <div className="zk-kpi-sub">Android • Web PWA • Windows Rust</div>
+                          </button>
+                        </section>
 
                       <div className="zk-two-col">
                         <section className="zk-card zk-stagger-item" style={{ animationDelay: '110ms' }}>
@@ -1381,7 +1571,7 @@ export const ZaikoMultiPlatformWorkspace: React.FC<{
                                 <th>SKU</th>
                                 <th>Ürün Adı</th>
                                 <th>Kategori</th>
-                                <th>Kullanılabilir (Salt Okunur)</th>
+                                <th title="Kullanılabilir Stok (Salt Okunur — Hareket Sihirbazı ile güncellenir)">Stok</th>
                                 {!hiddenCols.incoming && <th>Yoldaki</th>}
                                 {!hiddenCols.unitCost && <th>Birim Maliyet</th>}
                                 <th>Durum</th>
@@ -2150,9 +2340,26 @@ export const ZaikoMultiPlatformWorkspace: React.FC<{
 
                   {activeRoute === 'studio' && (
                     <>
+                      <NovaVisualStudio onNotify={triggerToast} />
+
+                      <LiquidGlassStudioPanel
+                        config={effectiveGlassConfig}
+                        onChange={(updater) => {
+                          setGlassConfig((prev) => {
+                            const next = typeof updater === 'function' ? updater(prev) : updater;
+                            if (next.oledTrueBlack) setThemeMode('oled');
+                            else if (next.scheme === 'light') setThemeMode('light');
+                            else setThemeMode('dark');
+                            return next;
+                          });
+                        }}
+                        legibility={resolvedLiquidGlass.legibility}
+                        onNotify={triggerToast}
+                      />
+
                       <div className="zk-two-col">
                         <section className="zk-card">
-                          <h2 style={{ fontSize: '1rem', marginBottom: 8 }}>DCI-P3 / Display-P3 Renk Gamutu & OLED Tam Siyah Motoru</h2>
+                          <h2 style={{ fontSize: '1rem', marginBottom: 8 }}>DCI-P3 / Display-P3 Renk Gamutu &amp; OLED Tam Siyah Motoru</h2>
                           <div style={{ fontSize: '0.8rem', color: 'var(--zk-text-secondary)', marginBottom: 10 }}>
                             {resolvedColor.summaryTr}
                           </div>
@@ -2160,9 +2367,9 @@ export const ZaikoMultiPlatformWorkspace: React.FC<{
                           <div style={{ fontSize: '0.78rem', fontWeight: 700, marginBottom: 6 }}>Tema Modu</div>
                           <div className="zk-chip-row" style={{ marginBottom: 12 }}>
                             {[
-                              { id: 'light', label: 'Açık (Porcelain)' },
-                              { id: 'dark', label: 'Koyu (Graphite #11151B)' },
-                              { id: 'oled', label: 'OLED Tam Siyah (#000000)' },
+                              { id: 'light', label: 'Açık Cam' },
+                              { id: 'dark', label: 'Koyu Cam' },
+                              { id: 'oled', label: 'OLED Saf Siyah (#000000)' },
                               { id: 'system', label: 'Sistem Otomatik' }
                             ].map((t) => (
                               <button
@@ -2170,7 +2377,14 @@ export const ZaikoMultiPlatformWorkspace: React.FC<{
                                 id={`btn-theme-${t.id}`}
                                 type="button"
                                 className={`zk-chip ${themeMode === t.id ? 'active' : ''}`}
-                                onClick={() => setThemeMode(t.id as any)}
+                                onClick={() => {
+                                  setThemeMode(t.id as any);
+                                  setGlassConfig((prev) => ({
+                                    ...prev,
+                                    scheme: t.id === 'light' ? 'light' : t.id === 'system' ? (liveWindowSize.sysDark ? 'dark' : 'light') : 'dark',
+                                    oledTrueBlack: t.id === 'oled'
+                                  }));
+                                }}
                               >
                                 {t.label}
                               </button>
@@ -2320,15 +2534,19 @@ export const ZaikoMultiPlatformWorkspace: React.FC<{
 
                 {/* Sticky 3rd-Pane Live Product Inspector Dock on Wide Screens */}
                 {showStickyInspector && (
-                  <aside className="zk-inspector-dock zk-inspector-spring" aria-label="Canlı Ürün ve Stok Denetçisi">
+                  <aside
+                    className="zk-inspector-dock glass-liquid glass-illuminate zk-inspector-spring"
+                    data-liquid-surface=""
+                    aria-label="Canlı Ürün ve Stok Denetçisi"
+                  >
                     {renderProductInspectorContent()}
                   </aside>
                 )}
               </div>
 
-              {/* Compact Phone Bottom Navigation Bar */}
+              {/* Compact Phone Bottom Navigation Bar (Liquid Glass Floating Capsule) */}
               {isCompactPhone && (
-                <nav className="zk-bottom-nav" aria-label="Mobil Alt Navigasyon">
+                <nav className="zk-bottom-nav glass-liquid" data-liquid-surface="" aria-label="Mobil Alt Navigasyon">
                   {NAV_ITEMS.slice(0, 5).map((item) => {
                     const Icon = item.icon;
                     return (
@@ -2346,19 +2564,38 @@ export const ZaikoMultiPlatformWorkspace: React.FC<{
                 </nav>
               )}
 
-              {/* Precision Status Footer */}
+              {/* Precision Liquid Glass Status Footer */}
               <footer className="zk-statusbar">
                 <span>
-                  Yerel Motor: <strong>{coordinator.persistence.storageEngineName}</strong> • Çift Veritabanı İzolasyonu Aktif
+                  Motor: <strong>Glasscn + liquidGL v3</strong> • Depo: <strong>{coordinator.persistence.storageEngineName}</strong>
                 </span>
                 <span className="zk-mono">
-                  {viewportProfile.deviceClass} ({viewportProfile.widthPx}×{viewportProfile.heightPx}) • {resolvedTypography.fontTreeId}
+                  {viewportProfile.deviceClass} ({viewportProfile.widthPx}×{viewportProfile.heightPx}) • {effectiveGlassConfig.palette}/{effectiveGlassConfig.material}
                 </span>
               </footer>
             </div>
           </div>
         </div>
       </div>
+
+      {/* Floating liquidGL WebGPU/WebGL Dock on Desktop & Tablet */}
+      {!isCompactPhone && (
+        <GlassFloatingDock
+          scheme={effectiveGlassConfig.scheme}
+          activeId={activeRoute}
+          onSelect={(id) => setActiveRoute(id as NavRouteId)}
+          onQuickCommand={() => setActiveModal({ kind: 'CMD_PALETTE' })}
+          onToggleScheme={toggleLightDark}
+          items={[
+            { id: 'dashboard', labelTr: 'Kokpit', icon: ZaikoSvgIcons.Dashboard },
+            { id: 'inventory', labelTr: 'Stoklar', icon: ZaikoSvgIcons.Inventory, badge: criticalAlertCount },
+            { id: 'procurement', labelTr: 'Tedarik', icon: ZaikoSvgIcons.Procurement },
+            { id: 'finance', labelTr: 'Finans', icon: ZaikoSvgIcons.Analytics },
+            { id: 'ai', labelTr: 'Zaiko AI', icon: ZaikoSvgIcons.AiSpark },
+            { id: 'studio', labelTr: 'Liquid Stüdyo', icon: ZaikoSvgIcons.DisplayStudio }
+          ]}
+        />
+      )}
 
       {/* Mobile / Portrait-Tablet Slide-over Product Inspector Drawer */}
       {mobileInspectorOpen && viewportProfile.paneCount === 1 && (
@@ -2379,7 +2616,8 @@ export const ZaikoMultiPlatformWorkspace: React.FC<{
       {activeModal && (
         <div className="zk-modal-backdrop" onClick={() => setActiveModal(null)}>
           <div
-            className={`zk-modal-card ${shakeError ? 'zk-shake' : ''}`}
+            className={`zk-modal-card glass-liquid ${shakeError ? 'zk-shake' : ''}`}
+            data-liquid-surface=""
             onClick={(e) => e.stopPropagation()}
             role="dialog"
             aria-modal="true"
@@ -2387,17 +2625,17 @@ export const ZaikoMultiPlatformWorkspace: React.FC<{
             {activeModal.kind === 'CMD_PALETTE' ? (
               <>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <h2 style={{ fontSize: '1.02rem' }}>Hızlı Komut ve Gezinme Paleti</h2>
+                  <h2 style={{ fontSize: '1.02rem' }}>Liquid Glass Hızlı Komut Paleti</h2>
                   <span className="zk-mono">ESC</span>
                 </div>
                 <input
                   autoFocus
                   className="zk-input"
-                  placeholder="Ekran aç, tema değiştir veya ürün seç..."
+                  placeholder="Ekran aç, cam paleti/malzemesi değiştir veya ürün seç..."
                   value={paletteQuery}
                   onChange={(e) => setPaletteQuery(e.target.value)}
                 />
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 280, overflowY: 'auto' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 300, overflowY: 'auto' }}>
                   {NAV_ITEMS.filter((n) =>
                     TurkishNluAndGovernance.normalizeTurkish(n.labelTr).includes(
                       TurkishNluAndGovernance.normalizeTurkish(paletteQuery)
@@ -2422,11 +2660,37 @@ export const ZaikoMultiPlatformWorkspace: React.FC<{
                     className="zk-btn"
                     style={{ justifyContent: 'flex-start' }}
                     onClick={() => {
-                      setThemeMode('oled');
+                      setGlassConfig((p) => ({ ...p, palette: 'ocean', material: 'crystal', customHue: null }));
                       setActiveModal(null);
+                      triggerToast('Okyanus Kristal Liquid Glass teması uygulandı.');
                     }}
                   >
-                    Temayı Değiştir: OLED Tam Siyah (#000000) + Display-P3
+                    Cam Teması: Okyanus Kristal (Crystal)
+                  </button>
+                  <button
+                    type="button"
+                    className="zk-btn"
+                    style={{ justifyContent: 'flex-start' }}
+                    onClick={() => {
+                      setGlassConfig((p) => ({ ...p, palette: 'zaiko-crimson', material: 'vivid', customHue: null }));
+                      setActiveModal(null);
+                      triggerToast('Zaiko Kristal Kırmızı (Vivid) teması uygulandı.');
+                    }}
+                  >
+                    Cam Teması: Zaiko Kristal Kırmızı (Vivid)
+                  </button>
+                  <button
+                    type="button"
+                    className="zk-btn"
+                    style={{ justifyContent: 'flex-start' }}
+                    onClick={() => {
+                      setThemeMode('oled');
+                      setGlassConfig((p) => ({ ...p, scheme: 'dark', oledTrueBlack: true }));
+                      setActiveModal(null);
+                      triggerToast('OLED Saf Siyah Liquid Glass etkinleştirildi.');
+                    }}
+                  >
+                    Temayı Değiştir: OLED Saf Siyah (#000000) + Liquid Glass
                   </button>
                 </div>
               </>
@@ -2443,7 +2707,7 @@ export const ZaikoMultiPlatformWorkspace: React.FC<{
                   style={{
                     margin: 0,
                     padding: 12,
-                    borderRadius: 8,
+                    borderRadius: 12,
                     background: 'var(--zk-bg-elevated)',
                     border: '1px solid var(--zk-border)',
                     overflowX: 'auto',
@@ -2599,7 +2863,7 @@ export const ZaikoMultiPlatformWorkspace: React.FC<{
                   </>
                 )}
 
-                <button id="btn-submit-modal-command" type="submit" className="zk-btn primary">
+                <button id="btn-submit-modal-command" type="submit" className="zk-btn primary glass-prominent">
                   Onayla ve Tüm İstemcilerle Eşitle
                 </button>
               </form>
@@ -2666,11 +2930,13 @@ export const ZaikoMultiPlatformWorkspace: React.FC<{
 
       {/* Choreographed Approval Stamp Toast */}
       {approvalToast && (
-        <div className="zk-approval-toast" role="status">
+        <div className="zk-approval-toast glass-liquid" data-liquid-surface="" role="status">
           <ZaikoSvgIcons.CheckAnimated size={24} />
           <div style={{ fontSize: '0.84rem', fontWeight: 600 }}>{approvalToast}</div>
         </div>
       )}
-    </div>
+      </div>
+    </LiquidGLProvider>
+    </NovaVisualProvider>
   );
 };

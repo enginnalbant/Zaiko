@@ -191,7 +191,7 @@ export const BulkIntakeWizardModal: React.FC<BaseModalProps> = ({
 
   return (
     <div className="zk-modal-backdrop" onClick={onClose}>
-      <div className="zk-modal" style={{ maxWidth: 1080, width: '96vw', maxHeight: '92vh', overflow: 'auto' }} onClick={(e) => e.stopPropagation()}>
+      <div className="zk-modal glass-liquid" data-liquid-surface="" role="dialog" aria-modal="true" style={{ maxWidth: 1080, width: '96vw', maxHeight: '92vh', overflow: 'auto' }} onClick={(e) => e.stopPropagation()}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
           <div>
             <h2 style={{ margin: 0, fontSize: '1.12rem' }}>Akıllı Toplu Stok &amp; Excel İçe Aktarma Sihirbazı</h2>
@@ -471,7 +471,7 @@ export const SingleItemCreationWizardModal: React.FC<
 
   return (
     <div className="zk-modal-backdrop" onClick={onClose}>
-      <div className="zk-modal" style={{ maxWidth: 840, width: '95vw', maxHeight: '90vh', overflow: 'auto' }} onClick={(e) => e.stopPropagation()}>
+      <div className="zk-modal glass-liquid" data-liquid-surface="" role="dialog" aria-modal="true" style={{ maxWidth: 840, width: '95vw', maxHeight: '90vh', overflow: 'auto' }} onClick={(e) => e.stopPropagation()}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
           <div>
             <h2 style={{ margin: 0, fontSize: '1.12rem' }}>Yeni Stok Kartı Oluşturma Sihirbazı (9 Adım)</h2>
@@ -733,7 +733,7 @@ export const RichProductDetailModal: React.FC<{
 
   return (
     <div className="zk-modal-backdrop" onClick={onClose}>
-      <div className="zk-modal" style={{ maxWidth: 880, width: '95vw', maxHeight: '90vh', overflow: 'auto' }} onClick={(e) => e.stopPropagation()}>
+      <div className="zk-modal glass-liquid" data-liquid-surface="" role="dialog" aria-modal="true" style={{ maxWidth: 880, width: '95vw', maxHeight: '90vh', overflow: 'auto' }} onClick={(e) => e.stopPropagation()}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
           <div>
             <span className="zk-mono" style={{ fontSize: '0.8rem', color: 'var(--zk-text-muted)' }}>{detail?.sku || partId}</span>
@@ -1031,7 +1031,7 @@ export const UnifiedMovementAndOcrModal: React.FC<
 
   return (
     <div className="zk-modal-backdrop" onClick={onClose}>
-      <div className="zk-modal" style={{ maxWidth: 1020, width: '96vw', maxHeight: '92vh', overflow: 'auto' }} onClick={(e) => e.stopPropagation()}>
+      <div className="zk-modal glass-liquid" data-liquid-surface="" role="dialog" aria-modal="true" style={{ maxWidth: 1020, width: '96vw', maxHeight: '92vh', overflow: 'auto' }} onClick={(e) => e.stopPropagation()}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
           <div>
             <h2 style={{ margin: 0, fontSize: '1.12rem' }}>Birleşik Çok Satırlı Stok Hareket Sihirbazı &amp; Belge OCR</h2>

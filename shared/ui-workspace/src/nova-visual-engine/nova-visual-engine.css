@@ -1,0 +1,408 @@
+/* ============================================================================
+   NOVA VISUAL ENGINE — PROCEDURAL MATERIALS, COMPOSABLE EFFECTS,
+   GEOMETRIC FORMS, LIQUID/PHYSICS/LIGHT ANIMATIONS & STUDIO UI
+   ============================================================================ */
+
+/* 1. PROCEDURAL SURFACE PATTERNS (61 Visual Styles) */
+[data-nova-pattern="frost-grain"] .zk-card,
+[data-nova-pattern="frost-grain"] .glass-liquid {
+  background-image:
+    radial-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 0),
+    linear-gradient(var(--nova-light-dir, 145deg), color-mix(in oklch, var(--nova-light-temp-tint, #fff) 16%, transparent), transparent 55%);
+  background-size: 6px 6px, 100% 100%;
+}
+
+[data-nova-pattern="satin-sheen"] .zk-card,
+[data-nova-pattern="satin-sheen"] .glass-liquid {
+  background-image:
+    linear-gradient(var(--nova-light-dir, 135deg), rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.03) 45%, rgba(255, 255, 255, 0.14) 100%);
+}
+
+[data-nova-pattern="opal-milk"] .zk-card,
+[data-nova-pattern="opal-milk"] .glass-liquid {
+  background-image:
+    radial-gradient(circle at 22% 18%, rgba(255, 250, 235, 0.34), transparent 58%),
+    radial-gradient(circle at 80% 82%, rgba(224, 242, 254, 0.22), transparent 60%);
+}
+
+[data-nova-pattern="pearl-luster"] .zk-card,
+[data-nova-pattern="pearl-luster"] .glass-liquid {
+  background-image:
+    linear-gradient(125deg, rgba(254, 243, 199, 0.22), rgba(224, 242, 254, 0.24) 48%, rgba(251, 207, 232, 0.22));
+}
+
+[data-nova-pattern="iridescent"] .zk-card,
+[data-nova-pattern="iridescent"] .glass-liquid,
+[data-nova-fx-iridescence="true"] .glass-liquid {
+  background-image:
+    linear-gradient(var(--nova-light-dir, 135deg), rgba(34, 211, 238, 0.18), rgba(236, 72, 153, 0.16) 48%, rgba(250, 204, 21, 0.15));
+}
+
+[data-nova-pattern="holographic"] .zk-card,
+[data-nova-pattern="holographic"] .glass-liquid {
+  background-image:
+    linear-gradient(120deg, rgba(34, 211, 238, 0.24), rgba(244, 114, 182, 0.22) 34%, rgba(250, 204, 21, 0.20) 68%, rgba(52, 211, 153, 0.22));
+  background-size: 220% 220%;
+  animation: novaSpectralShift 9s ease-in-out infinite;
+}
+
+[data-nova-pattern="dichroic"] .zk-card,
+[data-nova-pattern="dichroic"] .glass-liquid {
+  background-image:
+    linear-gradient(140deg, rgba(249, 115, 22, 0.24) 0%, transparent 46%, rgba(6, 182, 212, 0.28) 100%);
+}
+
+[data-nova-pattern="brushed-metal"] .zk-card,
+[data-nova-pattern="brushed-metal"] .glass-liquid {
+  background-image:
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.05) 0px, rgba(255, 255, 255, 0.05) 1px, transparent 1px, transparent 3px),
+    linear-gradient(135deg, rgba(226, 232, 240, 0.28), rgba(71, 85, 105, 0.26) 52%, rgba(15, 23, 42, 0.34));
+}
+
+[data-nova-pattern="liquid-chrome"] .zk-card,
+[data-nova-pattern="liquid-chrome"] .glass-liquid {
+  background-image:
+    linear-gradient(135deg, rgba(255, 255, 255, 0.45) 0%, rgba(148, 163, 184, 0.3) 26%, rgba(15, 23, 42, 0.42) 52%, rgba(241, 245, 249, 0.44) 78%, rgba(30, 41, 59, 0.35) 100%);
+}
+
+[data-nova-pattern="anodized"] .zk-card,
+[data-nova-pattern="anodized"] .glass-liquid {
+  background-image:
+    linear-gradient(160deg, rgba(56, 189, 248, 0.16), rgba(30, 58, 95, 0.48) 55%, rgba(15, 23, 42, 0.52));
+}
+
+[data-nova-pattern="titanium"] .zk-card,
+[data-nova-pattern="titanium"] .glass-liquid {
+  background-image:
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.025) 0 1px, transparent 1px 3px),
+    linear-gradient(145deg, rgba(168, 162, 158, 0.30), rgba(87, 83, 78, 0.36) 52%, rgba(41, 37, 36, 0.46));
+}
+
+[data-nova-pattern="carbon-fiber"] .zk-card,
+[data-nova-pattern="carbon-fiber"] .glass-liquid {
+  background-image:
+    linear-gradient(45deg, rgba(255, 255, 255, 0.055) 25%, transparent 25%, transparent 75%, rgba(255, 255, 255, 0.055) 75%),
+    linear-gradient(45deg, rgba(255, 255, 255, 0.04) 25%, rgba(0, 0, 0, 0.32) 25%, rgba(0, 0, 0, 0.32) 75%, rgba(255, 255, 255, 0.04) 75%);
+  background-size: 10px 10px;
+  background-position: 0 0, 5px 5px;
+}
+
+[data-nova-pattern="diamond-facet"] .zk-card,
+[data-nova-pattern="diamond-facet"] .glass-liquid,
+[data-nova-pattern="faceted"] .zk-card,
+[data-nova-pattern="faceted"] .glass-liquid {
+  background-image:
+    conic-gradient(from var(--nova-light-dir, 45deg) at 30% 25%, rgba(255, 255, 255, 0.22), transparent 22%, rgba(56, 189, 248, 0.18) 45%, transparent 68%, rgba(244, 114, 182, 0.16) 86%, rgba(255, 255, 255, 0.22));
+}
+
+[data-nova-pattern="ice-crystal"] .zk-card,
+[data-nova-pattern="ice-crystal"] .glass-liquid {
+  background-image:
+    radial-gradient(circle at 15% 20%, rgba(224, 242, 254, 0.32), transparent 42%),
+    repeating-linear-gradient(120deg, rgba(186, 230, 253, 0.09) 0 2px, transparent 2px 14px);
+}
+
+[data-nova-pattern="water-caustic"] .zk-card,
+[data-nova-pattern="water-caustic"] .glass-liquid,
+[data-nova-fx-caustics="true"] .glass-liquid {
+  background-image:
+    radial-gradient(ellipse at 25% 30%, rgba(125, 211, 252, 0.22), transparent 52%),
+    radial-gradient(ellipse at 75% 70%, rgba(56, 189, 248, 0.18), transparent 48%);
+}
+
+[data-nova-pattern="bubble-lens"] .zk-card,
+[data-nova-pattern="bubble-lens"] .glass-liquid {
+  background-image:
+    radial-gradient(circle at 18% 26%, rgba(255, 255, 255, 0.36) 0 4px, transparent 6px),
+    radial-gradient(circle at 76% 32%, rgba(255, 255, 255, 0.28) 0 6px, transparent 8px),
+    radial-gradient(circle at 62% 78%, rgba(56, 189, 248, 0.26) 0 5px, transparent 7px);
+}
+
+[data-nova-pattern="folded"] .zk-card,
+[data-nova-pattern="folded"] .glass-liquid {
+  background-image:
+    linear-gradient(128deg, rgba(255, 255, 255, 0.22) 49.4%, rgba(0, 0, 0, 0.22) 50.6%);
+}
+
+[data-nova-pattern="fractured"] .zk-card,
+[data-nova-pattern="fractured"] .glass-liquid {
+  background-image:
+    linear-gradient(112deg, rgba(255, 255, 255, 0.18) 32%, transparent 33%),
+    linear-gradient(242deg, rgba(56, 189, 248, 0.16) 44%, transparent 45%);
+}
+
+[data-nova-pattern="prism-split"] .zk-card,
+[data-nova-pattern="prism-split"] .glass-liquid {
+  box-shadow:
+    -2px 0 12px rgba(239, 68, 68, 0.22),
+    2px 0 12px rgba(56, 189, 248, 0.24),
+    0 var(--nova-shadow-y, 12px) var(--nova-shadow-blur, 34px) rgba(0, 0, 0, 0.36);
+}
+
+[data-nova-pattern="neon-edge"] .zk-card,
+[data-nova-pattern="neon-edge"] .glass-liquid,
+[data-nova-fx-bloom="true"] .glass-liquid {
+  box-shadow:
+    0 0 22px color-mix(in oklch, var(--primary) var(--nova-edge-glow, 45%), transparent),
+    inset 0 0 18px color-mix(in oklch, var(--primary) calc(var(--nova-edge-glow, 45%) * 0.5), transparent),
+    0 var(--nova-shadow-y, 12px) var(--nova-shadow-blur, 34px) rgba(0, 0, 0, 0.38);
+}
+
+[data-nova-pattern="volumetric"] .zk-card,
+[data-nova-pattern="volumetric"] .glass-liquid {
+  background-image:
+    conic-gradient(from 205deg at 10% 0%, rgba(251, 191, 36, 0.20), transparent 28%, rgba(56, 189, 248, 0.18) 52%, transparent 78%);
+}
+
+/* 2. GEOMETRIC SURFACE STYLES */
+[data-nova-geometry="chamfered"] .zk-card,
+[data-nova-geometry="chamfered"] .zk-kpi-card {
+  border-radius: 6px;
+  clip-path: polygon(12px 0%, calc(100% - 12px) 0%, 100% 12px, 100% calc(100% - 12px), calc(100% - 12px) 100%, 12px 100%, 0% calc(100% - 12px), 0% 12px);
+}
+
+[data-nova-geometry="beveled"] .zk-card,
+[data-nova-geometry="beveled"] .zk-kpi-card {
+  box-shadow:
+    inset 2px 2px 0 rgba(255, 255, 255, 0.28),
+    inset -2px -2px 0 rgba(0, 0, 0, 0.30),
+    0 var(--nova-shadow-y, 12px) var(--nova-shadow-blur, 32px) rgba(0, 0, 0, 0.36);
+}
+
+[data-nova-geometry="concave"] .zk-card,
+[data-nova-geometry="concave"] .zk-kpi-card {
+  box-shadow:
+    inset 0 10px 26px rgba(0, 0, 0, 0.42),
+    inset 0 -2px 0 rgba(255, 255, 255, 0.24);
+}
+
+[data-nova-geometry="inflated"] .zk-card,
+[data-nova-geometry="inflated"] .zk-kpi-card {
+  box-shadow:
+    inset 0 8px 18px rgba(255, 255, 255, 0.28),
+    inset 0 -10px 22px rgba(0, 0, 0, 0.28),
+    0 var(--nova-shadow-y, 16px) var(--nova-shadow-blur, 40px) rgba(0, 0, 0, 0.38);
+}
+
+[data-nova-geometry="organic"] .zk-card {
+  border-radius: 28px 16px 32px 18px;
+}
+
+[data-nova-fx-layered="true"] .zk-card {
+  box-shadow:
+    0 4px 0 -1px color-mix(in oklch, var(--glass-tint) 42%, transparent),
+    0 9px 0 -3px color-mix(in oklch, var(--glass-tint) 24%, transparent),
+    0 var(--nova-shadow-y, 14px) var(--nova-shadow-blur, 36px) rgba(0, 0, 0, 0.36);
+}
+
+[data-nova-fx-chromatic="true"] .zk-kpi-value,
+[data-nova-fx-chromatic="true"] .zk-topbar-title h1 {
+  text-shadow:
+    calc(var(--nova-chromatic-px, 1px) * -1) 0 0 rgba(244, 63, 94, 0.35),
+    var(--nova-chromatic-px, 1px) 0 0 rgba(56, 189, 248, 0.38);
+}
+
+/* 3. AMBIENT & LIQUID & LIGHT ANIMATIONS */
+@keyframes novaSpectralShift {
+  0%, 100% { background-position: 0% 50%; }
+  50%      { background-position: 100% 50%; }
+}
+
+@keyframes novaFloatAmbient {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50%      { transform: translate3d(0, -5px, 0); }
+}
+
+@keyframes novaBreathingLight {
+  0%, 100% { filter: brightness(1); }
+  50%      { filter: brightness(1.09); }
+}
+
+@keyframes novaSurfaceWave {
+  0%, 100% { border-radius: 24px 20px 24px 20px; }
+  50%      { border-radius: 18px 28px 18px 28px; }
+}
+
+@keyframes novaTouchRipple {
+  0%   { transform: translate(-50%, -50%) scale(0.15); opacity: 0.72; }
+  100% { transform: translate(-50%, -50%) scale(2.8); opacity: 0; }
+}
+
+[data-nova-ambient-anim="floating"] .zk-kpi-card {
+  animation: novaFloatAmbient calc(4.2s / var(--nova-anim-speed, 1)) ease-in-out infinite;
+}
+
+[data-nova-ambient-anim="breathing-light"] .zk-hero-glass,
+[data-nova-ambient-anim="breathing-light"] .zk-topbar {
+  animation: novaBreathingLight calc(3.8s / var(--nova-anim-speed, 1)) ease-in-out infinite;
+}
+
+[data-nova-ambient-anim="surface-wave"] .zk-hero-glass {
+  animation: novaSurfaceWave calc(4.6s / var(--nova-anim-speed, 1)) ease-in-out infinite;
+}
+
+[data-nova-ambient-anim="spectral-shift"] .zk-hero-glass,
+[data-nova-ambient-anim="spectral-shift"] .zk-kpi-card {
+  background-size: 200% 200%;
+  animation: novaSpectralShift calc(6s / var(--nova-anim-speed, 1)) ease-in-out infinite;
+}
+
+/* Touch Ripple Overlay Particle */
+.nova-ripple-wave {
+  position: fixed;
+  width: 90px;
+  height: 90px;
+  border-radius: 9999px;
+  pointer-events: none;
+  z-index: 9999;
+  border: 1.5px solid color-mix(in oklch, var(--primary) 65%, white);
+  background: radial-gradient(circle, color-mix(in oklch, var(--primary) 26%, transparent), transparent 70%);
+  animation: novaTouchRipple 540ms cubic-bezier(0.18, 0.85, 0.32, 1) forwards;
+}
+
+/* 4. NOVA VISUAL ENGINE STUDIO UI */
+.nova-studio-tabs {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 6px;
+  border-radius: 18px;
+}
+
+.nova-style-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(158px, 1fr));
+  gap: 9px;
+  max-height: 390px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.nova-style-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 11px;
+  border-radius: 15px;
+  border: 1px solid color-mix(in oklch, var(--glass-border-color) 22%, transparent);
+  background: color-mix(in oklch, var(--glass-tint) 36%, transparent);
+  color: var(--glass-label);
+  text-align: left;
+  cursor: pointer;
+  transition: transform 200ms var(--glass-ease), border-color 160ms ease, box-shadow 200ms ease;
+}
+
+.nova-style-tile:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in oklch, var(--glass-highlight-color) 48%, transparent);
+}
+
+.nova-style-tile.active {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 2px color-mix(in oklch, var(--primary) 36%, transparent), 0 8px 20px color-mix(in oklch, var(--primary) 20%, transparent);
+}
+
+.nova-style-swatch {
+  height: 36px;
+  width: 100%;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  position: relative;
+  overflow: hidden;
+}
+
+.nova-shader-stage {
+  position: relative;
+  width: 100%;
+  height: 270px;
+  border-radius: 20px;
+  overflow: hidden;
+  border: 1px solid color-mix(in oklch, var(--glass-highlight-color) 32%, transparent);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.42);
+}
+
+.nova-shader-stage canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.nova-shader-overlay-hud {
+  position: absolute;
+  inset: 12px;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+/* A/B Split-Screen Comparator */
+.nova-ab-container {
+  position: relative;
+  width: 100%;
+  height: 250px;
+  border-radius: 20px;
+  overflow: hidden;
+  border: 1px solid color-mix(in oklch, var(--glass-highlight-color) 32%, transparent);
+  user-select: none;
+}
+
+.nova-ab-layer {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.nova-ab-divider {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: #ffffff;
+  box-shadow: 0 0 14px rgba(255, 255, 255, 0.85);
+  pointer-events: none;
+  z-index: 6;
+}
+
+/* Render & Material Graph Pipeline Cards */
+.nova-graph-pipeline {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 10px;
+}
+
+.nova-graph-node {
+  padding: 10px 12px;
+  border-radius: 14px;
+  border: 1px solid color-mix(in oklch, var(--glass-border-color) 28%, transparent);
+  background: color-mix(in oklch, var(--glass-tint) 42%, transparent);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.76rem;
+}
+
+.nova-graph-node.active {
+  border-color: color-mix(in oklch, var(--zk-success) 56%, transparent);
+}
+
+.nova-effect-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) 90px 110px 64px;
+  gap: 8px;
+  align-items: center;
+  padding: 7px 10px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in oklch, var(--glass-border-color) 18%, transparent);
+  background: color-mix(in oklch, var(--glass-tint) 30%, transparent);
+  font-size: 0.78rem;
+}
+
+@media (max-width: 720px) {
+  .nova-effect-row {
+    grid-template-columns: 1fr auto;
+  }
+}

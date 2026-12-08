@@ -56,7 +56,7 @@ export class MultiClientSyncCoordinator {
     platform: 'WEB' | 'WINDOWS';
     persistence: ClientPersistencePort;
   }) {
-    this.apiBaseUrl = opts.apiBaseUrl || 'http://localhost:8787';
+    this.apiBaseUrl = opts.apiBaseUrl !== undefined ? opts.apiBaseUrl : 'http://localhost:8787';
     this.deviceId = opts.deviceId;
     this.platform = opts.platform;
     this.persistence = opts.persistence;
