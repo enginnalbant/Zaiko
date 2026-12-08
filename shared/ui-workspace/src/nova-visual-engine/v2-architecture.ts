@@ -380,18 +380,18 @@ export interface AdvancedSurfaceMicroState {
 }
 
 export const DEFAULT_MICRO_SURFACE: AdvancedSurfaceMicroState = {
-  microRoughness: 6,
-  surfaceImperfections: 3,
+  microRoughness: 0,
+  surfaceImperfections: 0,
   microScratches: 0,
   fingerprints: 0,
-  dustParticles: 2,
+  dustParticles: 0,
   condensation: 0,
   waterDroplets: 0,
-  frostPatterns: 4,
-  surfaceWaves: 6,
-  normalMapping: 18,
-  bumpMapping: 8,
-  proceduralTexture: 10
+  frostPatterns: 0,
+  surfaceWaves: 0,
+  normalMapping: 12,
+  bumpMapping: 0,
+  proceduralTexture: 0
 };
 
 export const NOVA_MICRO_SURFACE_ITEMS: Array<{
@@ -614,18 +614,18 @@ export const NOVA_OBSIDIAN_DEFAULT_STACK: NovaEffectStackLayer[] = [
   },
   {
     id: 'layer_06',
-    effectId: 'bloom',
-    label: 'Selective Bloom',
-    detail: 'HDR Threshold · 1.2',
-    category: 'Light',
+    effectId: 'ggx-specular',
+    label: 'GGX Specular',
+    detail: 'Cook-Torrance GGX · Glow Kapalı',
+    category: 'Lighting',
     enabled: true,
-    intensity: 34,
-    blendMode: 'add',
-    opacity: 60,
-    mask: 'radial',
-    animationBinding: 'focus',
-    qualityLevel: 'high',
-    gpuCost: 7
+    intensity: 44,
+    blendMode: 'screen',
+    opacity: 68,
+    mask: 'top-highlight',
+    animationBinding: 'cursor-light',
+    qualityLevel: 'balanced',
+    gpuCost: 5
   },
   {
     id: 'layer_07',

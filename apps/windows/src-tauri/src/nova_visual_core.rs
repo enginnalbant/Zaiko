@@ -286,6 +286,116 @@ pub fn resolve_scoped_style(overrides: &[(VisualScopeLevel, &str)], fallback: &s
         .unwrap_or_else(|| fallback.to_string())
 }
 
+/* ============================================================================
+   NOVA VISUAL ENGINE X — BRDF, 6 RENDER TIERS, OVERRIDE LOCK, FPS-INDEPENDENT PHYSICS
+   & STRICT TYPED `nova.obsidian.optical.v1` SCHEMA (ZERO GRAIN / ZERO GLOW)
+   ============================================================================ */
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum BrdfModel {
+    CookTorranceGgx,
+    Ggx,
+    DisneyPrincipled,
+    Beckmann,
+    BlinnPhong,
+    Phong,
+    Lambert,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum RenderQualityTier {
+    Studio,
+    Cinematic,
+    RealtimeUltra,
+    RealtimeBalanced,
+    Efficiency,
+    Compatibility,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct NovaXMaterialConfig {
+    pub id: String,
+    pub name: String,
+    pub version: String,
+    pub base_color: String,
+    pub opacity: f32,
+    pub transmission: f32,
+    pub thickness: f32,
+    pub ior: f32,
+    pub roughness: f32,
+    pub metalness: f32,
+    pub anisotropy: f32,
+    pub brdf: BrdfModel,
+    pub render_tier: RenderQualityTier,
+    pub grain_free: bool,
+    pub glow_free: bool,
+}
+
+pub fn nova_x_obsidian_optical_v1() -> NovaXMaterialConfig {
+    NovaXMaterialConfig {
+        id: "nova.obsidian.optical.v1".into(),
+        name: "Obsidian Optical".into(),
+        version: "1.0.0".into(),
+        base_color: "#111820".into(),
+        opacity: 0.88,
+        transmission: 0.92,
+        thickness: 0.8,
+        ior: 1.5200,
+        roughness: 0.12,
+        metalness: 0.0,
+        anisotropy: 0.0,
+        brdf: BrdfModel::CookTorranceGgx,
+        render_tier: RenderQualityTier::RealtimeBalanced,
+        grain_free: true,
+        glow_free: true,
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct OverrideCascadeLayer {
+    pub scope: VisualScopeLevel,
+    pub value_px: Option<u32>,
+    pub locked: bool,
+}
+
+/// Section 6.3 Override Priority System with Inheritance Lock.
+pub fn resolve_override_cascade_with_lock(layers: &[OverrideCascadeLayer]) -> (u32, VisualScopeLevel, bool) {
+    let mut effective = 20u32;
+    let mut winner = VisualScopeLevel::Global;
+    for layer in layers {
+        if let Some(v) = layer.value_px {
+            effective = v;
+            winner = layer.scope;
+            if layer.locked {
+                return (effective, winner, true);
+            }
+        }
+    }
+    (effective, winner, false)
+}
+
+/// Section 5.4 Frame-rate independent spring integrator (60 FPS == 144 FPS).
+pub fn simulate_fps_independent_spring(mass: f64, stiffness: f64, damping: f64, total_sec: f64, fps: u32) -> f64 {
+    let fixed_sub_dt = 1.0 / 480.0;
+    let frame_dt = 1.0 / (fps.max(30) as f64);
+    let steps = (total_sec / frame_dt).round().max(1.0) as u32;
+    let mut x = 0.0f64;
+    let mut v = 0.0f64;
+    let mut acc = 0.0f64;
+    for _ in 0..steps {
+        acc += frame_dt;
+        while acc >= fixed_sub_dt - 1e-9 {
+            let f = stiffness * (1.0 - x) - damping * v;
+            v += (f / mass.max(0.05)) * fixed_sub_dt;
+            x += v * fixed_sub_dt;
+            acc -= fixed_sub_dt;
+        }
+    }
+    x
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -330,7 +440,6 @@ mod tests {
         assert_eq!(obsidian.blur, BlurAlgorithm::DualKawase);
         assert_eq!(obsidian.color_space, ColorSpaceStandard::DisplayP3);
 
-        // Dynamic Render Graph must skip Reflection & Bloom passes when disabled
         let passes = schedule_dynamic_render_graph(&RenderGraphInput {
             blur_radius_px: 20,
             reflection_enabled: false,
@@ -344,7 +453,6 @@ mod tests {
         assert!(!passes.iter().find(|p| p.id == "bloom-grading").unwrap().active);
         assert!(passes.iter().find(|p| p.id == "refraction-pass").unwrap().active);
 
-        // 8-Scope Cascade: Component override (glossy-glass on Dock) beats Global (smoked-glass)
         let resolved_dock = resolve_scoped_style(
             &[
                 (VisualScopeLevel::Global, "smoked-glass"),
@@ -354,5 +462,35 @@ mod tests {
         );
         assert_eq!(resolved_dock, "glossy-glass");
     }
+
+    #[test]
+    fn nova_x_clean_optical_schema_override_lock_and_fps_independent_spring_work() {
+        let cfg = nova_x_obsidian_optical_v1();
+        assert_eq!(cfg.id, "nova.obsidian.optical.v1");
+        assert!(cfg.grain_free && cfg.glow_free);
+        assert_eq!(cfg.brdf, BrdfModel::CookTorranceGgx);
+
+        // Unlocked: Component (8px) wins over Application (14px) and Global (20px)
+        let unlocked = vec![
+            OverrideCascadeLayer { scope: VisualScopeLevel::Global, value_px: Some(20), locked: false },
+            OverrideCascadeLayer { scope: VisualScopeLevel::Application, value_px: Some(14), locked: false },
+            OverrideCascadeLayer { scope: VisualScopeLevel::Component, value_px: Some(8), locked: false },
+        ];
+        assert_eq!(resolve_override_cascade_with_lock(&unlocked), (8, VisualScopeLevel::Component, false));
+
+        // Locked at Application (14px): lower Component override (8px) is blocked
+        let locked = vec![
+            OverrideCascadeLayer { scope: VisualScopeLevel::Global, value_px: Some(20), locked: false },
+            OverrideCascadeLayer { scope: VisualScopeLevel::Application, value_px: Some(14), locked: true },
+            OverrideCascadeLayer { scope: VisualScopeLevel::Component, value_px: Some(8), locked: false },
+        ];
+        assert_eq!(resolve_override_cascade_with_lock(&locked), (14, VisualScopeLevel::Application, true));
+
+        // Frame-rate independent physics: 60 FPS and 144 FPS match closely
+        let x60 = simulate_fps_independent_spring(1.0, 280.0, 26.0, 0.25, 60);
+        let x144 = simulate_fps_independent_spring(1.0, 280.0, 26.0, 0.25, 144);
+        assert!((x60 - x144).abs() < 0.005, "x60={x60}, x144={x144}");
+    }
 }
+
 

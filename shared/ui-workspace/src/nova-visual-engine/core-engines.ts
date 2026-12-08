@@ -58,6 +58,56 @@ import {
   type ReflectionEngineConfig
 } from './v2-architecture';
 
+import {
+  DEFAULT_BLUR_OVERRIDE_CASCADE,
+  DEFAULT_CHARACTER_BINDING,
+  DEFAULT_MOTION_13_PARAMS,
+  DEFAULT_PER_PASS_QUALITY,
+  NOVA_X_SIGNATURES_15,
+  buildTypedMaterialSchemaV1,
+  resolveOverrideCascade,
+  type BlurOverrideLayer,
+  type BrdfModelId,
+  type ComposableCharacterBinding,
+  type MotionEngine13Params,
+  type NovaXTypedMaterialSchema,
+  type PerPassQualityConfig,
+  type RenderQualityTierId
+} from './x-architecture';
+
+export interface NovaXExtensionState {
+  characterBinding: ComposableCharacterBinding;
+  materialFamilyId: string;
+  brdfModel: BrdfModelId;
+  renderQualityTier: RenderQualityTierId;
+  perPassQuality: PerPassQualityConfig;
+  motion13: MotionEngine13Params;
+  blurOverrideCascade: BlurOverrideLayer[];
+  activeSignatureStyleId: string;
+  activeComboId: string;
+  enabledSignatures: string[];
+  /** User mandate: No grain (gren) and no artificial glow halos on glass styles */
+  cleanGlassNoGrainNoGlow: boolean;
+  iorPrecisionDecimals: 2 | 3 | 4;
+}
+
+export function createDefaultNovaXState(): NovaXExtensionState {
+  return {
+    characterBinding: { ...DEFAULT_CHARACTER_BINDING },
+    materialFamilyId: 'obsidian-glass',
+    brdfModel: 'cook-torrance-ggx',
+    renderQualityTier: 'realtime-balanced',
+    perPassQuality: { ...DEFAULT_PER_PASS_QUALITY },
+    motion13: { ...DEFAULT_MOTION_13_PARAMS },
+    blurOverrideCascade: DEFAULT_BLUR_OVERRIDE_CASCADE.map((l) => ({ ...l })),
+    activeSignatureStyleId: 'obsidian-noir',
+    activeComboId: 'obsidian-reflection',
+    enabledSignatures: NOVA_X_SIGNATURES_15.filter((s) => s.defaultEnabled).map((s) => s.id),
+    cleanGlassNoGrainNoGlow: true,
+    iorPrecisionDecimals: 4
+  };
+}
+
 export interface NovaV2ExtensionState {
   flagshipFamilyId: 'optical-crystal' | 'satin-diffusion' | 'obsidian-glass' | 'prismatic-glass' | 'fluid-glass' | 'custom';
   blurAlgorithm: BlurAlgorithmId;
@@ -331,6 +381,7 @@ export interface NovaVisualConfig {
   activeRouteTransition: string; // e.g. 'desktop-switch' | 'blur-transition' | 'liquid-morphing' | 'scale' | 'fade'
   perRouteStyles: Record<string, string>; // routeId -> styleId override
   v2: NovaV2ExtensionState;
+  x: NovaXExtensionState;
 }
 
 export interface NovaVersionedPreset {
@@ -461,11 +512,12 @@ export function createConfigFromStyle(
     activeAmbientAnimation: prev?.activeAmbientAnimation || 'none',
     activeRouteTransition: prev?.activeRouteTransition || 'desktop-switch',
     perRouteStyles: { ...(prev?.perRouteStyles || {}) },
-    v2: prev?.v2 ? { ...createDefaultNovaV2State(), ...prev.v2 } : createDefaultNovaV2State()
+    v2: prev?.v2 ? { ...createDefaultNovaV2State(), ...prev.v2 } : createDefaultNovaV2State(),
+    x: prev?.x ? { ...createDefaultNovaXState(), ...prev.x } : createDefaultNovaXState()
   };
 }
 
-/** Section 11 Default Premium Profile: Nova Obsidian (Hybrid Smoked Optical Glass · Balanced · Dark · Subtle Motion) */
+/** Section 11 Default Premium Profile: Nova Obsidian (Hybrid Smoked Optical Glass · Zero Grain / Zero Glow) */
 export function createNovaObsidianDefaultConfig(): NovaVisualConfig {
   const obsidian = NOVA_FLAGSHIP_GLASS_FAMILIES.find((f) => f.id === 'obsidian-glass')!;
   const base = createConfigFromStyle(obsidian.mappedStyleId, { qualityProfile: 'balanced' });
@@ -473,11 +525,12 @@ export function createNovaObsidianDefaultConfig(): NovaVisualConfig {
     ...base,
     presetName: 'Nova Obsidian (Default)',
     material: { ...base.material, ...obsidian.materialPatch },
-    edge: { ...base.edge, bevelDepth: 26, borderWidth: 1, edgeHighlight: 42 },
+    edge: { ...base.edge, bevelDepth: 26, borderWidth: 1, edgeHighlight: 42, edgeGlow: 0 },
     lighting: { ...base.lighting, specularStrength: 46, fresnelStrength: 58, environmentMap: 'studio' },
     animation: { ...base.animation, transitionCurve: 'damped-spring', transitionDurationMs: 240, springStiffness: 260, dampingRatio: 0.78 },
     activeAmbientAnimation: 'none',
-    v2: createDefaultNovaV2State()
+    v2: createDefaultNovaV2State(),
+    x: createDefaultNovaXState()
   };
 }
 
@@ -496,6 +549,8 @@ export interface CompiledNovaOutput {
   shaderUniforms: Omit<NovaShaderUniforms, 'time' | 'resolution' | 'pointer'>;
   renderGraphNodes: Array<{ id: string; layer: string; label: string; active: boolean; costMs: number }>;
   dynamicRenderGraph: DynamicRenderGraphResult;
+  typedSchemaV1: NovaXTypedMaterialSchema;
+  resolvedBlurOverride: ReturnType<typeof resolveOverrideCascade>;
 }
 
 function hexToRgb01(hex: string): [number, number, number] {
@@ -676,13 +731,25 @@ export function compileNovaVisualState(
   };
 
   const v2 = config.v2 || createDefaultNovaV2State();
+  const x = config.x || createDefaultNovaXState();
+  const cleanGlass = x.cleanGlassNoGrainNoGlow !== false;
+
   const stackLayerOn = (catOrId: string) =>
     v2.effectStack.some((l) => l.enabled && (l.effectId === catOrId || l.label.toLowerCase().includes(catOrId)));
 
   const reflectionPassActive = stackLayerOn('reflection') || hasFx('environment-reflection');
   const refractionPassActive = stackLayerOn('refraction') || hasFx('refraction') || hasFx('lensing');
   const fresnelPassActive = stackLayerOn('fresnel') || hasFx('fresnel') || hasFx('rim-lighting');
-  const bloomPassActive = stackLayerOn('bloom') || hasFx('bloom') || hasFx('outer-glow');
+  // User mandate: NO glow/bloom on glass styles when cleanGlassNoGrainNoGlow is active!
+  const bloomPassActive = cleanGlass ? false : stackLayerOn('bloom') || hasFx('bloom') || hasFx('outer-glow');
+
+  if (cleanGlass) {
+    cssVariables['--glass-glow'] = '0%';
+    cssVariables['--nova-edge-glow'] = '0%';
+    cssVariables['--nova-bloom'] = '0';
+  }
+
+  const resolvedBlurOverride = resolveOverrideCascade(x.blurOverrideCascade);
 
   const dynamicRenderGraph = buildDynamicRenderGraph({
     blurAlgorithm: v2.blurAlgorithm,
@@ -697,22 +764,32 @@ export function compileNovaVisualState(
     dirtyRegionUpdates: v2.dirtyRegionUpdates
   });
 
-  const microSurfaceEnergy = Math.min(
-    1,
-    (v2.microSurface.microRoughness +
-      v2.microSurface.surfaceImperfections +
-      v2.microSurface.microScratches +
-      v2.microSurface.frostPatterns +
-      v2.microSurface.surfaceWaves +
-      v2.microSurface.proceduralTexture) /
-      180
-  );
+  // Zero grain on glass styles when cleanGlassNoGrainNoGlow is enabled
+  const microSurfaceEnergy = cleanGlass
+    ? 0
+    : Math.min(
+        1,
+        (v2.microSurface.microRoughness +
+          v2.microSurface.surfaceImperfections +
+          v2.microSurface.microScratches +
+          v2.microSurface.frostPatterns +
+          v2.microSurface.surfaceWaves +
+          v2.microSurface.proceduralTexture) /
+          180
+      );
 
   const rootAttributes: Record<string, string> = {
     'data-nova-style': style.id,
     'data-nova-family': v2.flagshipFamilyId,
+    'data-nova-material-family': x.materialFamilyId,
+    'data-nova-char-surface': x.characterBinding.surface,
+    'data-nova-char-edge': x.characterBinding.edges,
+    'data-nova-char-hover': x.characterBinding.hover,
+    'data-nova-brdf': x.brdfModel,
+    'data-nova-render-tier': x.renderQualityTier,
+    'data-nova-clean-glass': String(cleanGlass),
     'data-nova-category': style.category,
-    'data-nova-pattern': style.pattern,
+    'data-nova-pattern': cleanGlass && style.pattern === 'frost-grain' ? 'satin-sheen' : style.pattern,
     'data-nova-geometry': style.geometry,
     'data-nova-quality': profile.id,
     'data-nova-blur-algo': v2.blurAlgorithm,
@@ -726,8 +803,8 @@ export function compileNovaVisualState(
     'data-nova-fx-bloom': String(bloomPassActive),
     'data-nova-fx-sweep': String(hasFx('light-sweep') || hasFx('light-streak') || hasFx('anamorphic-flare')),
     'data-nova-fx-caustics': String(hasFx('caustics') || hasFx('surface-waves') || hasFx('ripple')),
-    'data-nova-fx-noise': String(hasFx('noise') || hasFx('film-grain') || hasFx('frost') || hasFx('micro-scratches') || v2.microSurface.microRoughness > 12),
-    'data-nova-fx-droplets': String(hasFx('water-droplets') || hasFx('condensation') || hasFx('ice-crystals') || v2.microSurface.waterDroplets > 10),
+    'data-nova-fx-noise': 'false',
+    'data-nova-fx-droplets': String(!cleanGlass && (hasFx('water-droplets') || hasFx('condensation') || hasFx('ice-crystals') || v2.microSurface.waterDroplets > 10)),
     'data-nova-fx-chromatic': String(hasFx('chromatic-aberration') || hasFx('prism-split')),
     'data-nova-fx-magnetic': String(hasFx('magnetic-surface') || hasFx('hover-distortion')),
     'data-nova-fx-ripple': String(hasFx('touch-ripple')),
@@ -751,7 +828,7 @@ export function compileNovaVisualState(
     ),
     bevelDepth: config.edge.bevelDepth / 100,
     lightAngleRad: lightRad,
-    bloom: bloomPassActive ? glowIntensity : 0,
+    bloom: cleanGlass ? 0 : bloomPassActive ? glowIntensity : 0,
     tintRgb: hexToRgb01(config.material.tintHex),
     tintAlpha: config.material.tintAlpha / 100,
     accentRgb: hexToRgb01(accentHex),
@@ -768,6 +845,23 @@ export function compileNovaVisualState(
     costMs: p.estimatedMs
   }));
 
+  const typedSchemaV1 = buildTypedMaterialSchemaV1({
+    id: `nova.${x.materialFamilyId.replace(/-/g, '.')}.v1`,
+    name: config.presetName || style.nameTr,
+    baseColor: config.material.tintHex,
+    opacityPct: config.material.opacity,
+    transmissionPct: config.material.transmission,
+    thicknessPx: config.material.thickness,
+    ior: config.material.ior,
+    roughnessPct: config.material.roughness,
+    metalnessPct: config.material.metalness,
+    dispersionPct: config.material.dispersion,
+    brdf: x.brdfModel,
+    fresnelPct: config.lighting.fresnelStrength,
+    reflectionPct: v2.reflection.intensity,
+    renderTier: x.renderQualityTier
+  });
+
   return {
     style,
     profile,
@@ -778,7 +872,9 @@ export function compileNovaVisualState(
     budgetUtilizationPct: Math.min(100, Math.round((usedBudget / Math.max(1, effectiveBudgetCap)) * 100)),
     shaderUniforms,
     renderGraphNodes,
-    dynamicRenderGraph
+    dynamicRenderGraph,
+    typedSchemaV1,
+    resolvedBlurOverride
   };
 }
 
@@ -804,7 +900,8 @@ export function parseNovaPresetJson(rawJson: string): { ok: true; config: NovaVi
       animation: { ...base.animation, ...(candidate.animation || {}) },
       adaptive: { ...base.adaptive, ...(candidate.adaptive || {}) },
       effects: Array.isArray(candidate.effects) ? candidate.effects : base.effects,
-      v2: { ...base.v2, ...(candidate.v2 || {}) }
+      v2: { ...base.v2, ...(candidate.v2 || {}) },
+      x: { ...base.x, ...(candidate.x || {}) }
     };
     return { ok: true, config: merged };
   } catch {

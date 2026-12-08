@@ -13,6 +13,7 @@ async function loadNovaEngineModule() {
       contents: `
         export * from './catalogs.ts';
         export * from './v2-architecture.ts';
+        export * from './x-architecture.ts';
         export * from './core-engines.ts';
         export * from './shaders.ts';
       `,
@@ -196,3 +197,63 @@ test('Nova Visual Engine 2.0: Dynamic Render Graph skips disabled passes, Animat
   assert.ok(mat.ior >= 1.0 && mat.ior <= 2.45);
   assert.ok(mat.opacity >= 12 && mat.opacity <= 100);
 });
+
+test('Nova Visual Engine X: Zero grain & zero glow on default glass, 48 Material Families, 110+ Effects, 7 BRDF, 6 Render Tiers, 15 Signatures, 14 Control Sections, 11 Phases', () => {
+  const def = nova.createDefaultNovaConfig();
+  const compiled = nova.compileNovaVisualState(def, 'dashboard');
+
+  // User mandate: NO grain (gren) and NO glow on glass styles by default!
+  assert.equal(def.x.cleanGlassNoGrainNoGlow, true);
+  assert.equal(compiled.cssVariables['--glass-glow'], '0%');
+  assert.equal(compiled.rootAttributes['data-nova-clean-glass'], 'true');
+  assert.equal(compiled.rootAttributes['data-nova-fx-noise'], 'false');
+  assert.equal(compiled.rootAttributes['data-nova-fx-bloom'], 'false');
+  assert.equal(compiled.shaderUniforms.bloom, 0);
+  assert.equal(compiled.shaderUniforms.microSurface, 0);
+  assert.equal(compiled.typedSchemaV1.material.grainFree, true);
+  assert.equal(compiled.typedSchemaV1.material.glowFree, true);
+
+  // Catalog targets
+  assert.equal(nova.NOVA_X_CHARACTERS.length, 4);
+  assert.equal(nova.NOVA_X_MATERIAL_FAMILIES.length, 48);
+  assert.equal(nova.NOVA_X_BRDF_MODELS.length, 7);
+  assert.equal(nova.NOVA_X_EFFECT_CATEGORIES_10.length, 10);
+  assert.equal(nova.NOVA_X_SIGNATURE_STYLES_10.length, 10);
+  assert.equal(nova.NOVA_X_NEXTGEN_EFFECTS_16.length, 16);
+  assert.equal(nova.NOVA_VISUAL_EFFECTS.length + nova.NOVA_X_NEXTGEN_EFFECTS_16.length, 110);
+  assert.equal(nova.NOVA_X_EFFECT_COMBO_PRESETS.length, 4);
+  assert.equal(nova.NOVA_X_MOTION_FAMILIES_10.length, 10);
+  assert.equal(nova.NOVA_X_INTERACTION_STATES_9.length, 9);
+  assert.equal(nova.NOVA_X_CONTROL_SECTIONS_14.length, 14);
+  assert.equal(nova.NOVA_X_RENDER_QUALITY_TIERS.length, 6);
+  assert.equal(nova.NOVA_X_RENDER_SYSTEMS_12.length, 12);
+  assert.equal(nova.NOVA_X_3TIER_ENGINES.core18.length, 18);
+  assert.equal(nova.NOVA_X_3TIER_ENGINES.specialized14.length, 14);
+  assert.equal(nova.NOVA_X_3TIER_ENGINES.studio8.length, 8);
+  assert.equal(nova.NOVA_X_SIGNATURES_15.length, 15);
+  assert.equal(nova.NOVA_X_DATA_MODELS_14.length, 14);
+  assert.equal(nova.NOVA_X_ROADMAP_PHASES_11.length, 11);
+});
+
+test('Nova Visual Engine X: Override Priority Cascade with Inheritance Lock & Frame-Rate Independent Physics (60 FPS == 144 FPS)', () => {
+  // Unlocked cascade: Component (8px) wins
+  const unlocked = nova.resolveOverrideCascade(nova.DEFAULT_BLUR_OVERRIDE_CASCADE);
+  assert.equal(unlocked.effectiveValuePx, 8);
+  assert.equal(unlocked.winningScope, 'component');
+  assert.equal(unlocked.lockedByScope, null);
+
+  // Locked at Application (14px): Component (8px) is blocked
+  const lockedLayers = nova.DEFAULT_BLUR_OVERRIDE_CASCADE.map((l) =>
+    l.scope === 'application' ? { ...l, locked: true } : l
+  );
+  const locked = nova.resolveOverrideCascade(lockedLayers);
+  assert.equal(locked.effectiveValuePx, 14);
+  assert.equal(locked.winningScope, 'application');
+  assert.equal(locked.lockedByScope, 'application');
+
+  // Frame-rate independence: 60 FPS and 144 FPS yield virtually identical spring displacement
+  const p60 = nova.simulateFrameRateIndependentSpring(nova.DEFAULT_MOTION_13_PARAMS, 0.25, 60);
+  const p144 = nova.simulateFrameRateIndependentSpring(nova.DEFAULT_MOTION_13_PARAMS, 0.25, 144);
+  assert.ok(Math.abs(p60.position - p144.position) < 0.005, `60fps=${p60.position} vs 144fps=${p144.position}`);
+});
+

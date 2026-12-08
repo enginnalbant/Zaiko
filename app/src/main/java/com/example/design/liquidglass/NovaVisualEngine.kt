@@ -133,26 +133,52 @@ data class NovaVisualMaterialProfile(
     }
 }
 
+enum class NovaVisualCharacter(val label: String) {
+    OPTICAL_LUXURY("01. Optical Luxury"),
+    OBSIDIAN("02. Obsidian"),
+    SPECTRAL("03. Spectral"),
+    FLUID_ARCHITECTURE("04. Fluid Architecture")
+}
+
+enum class NovaBrdfModel(val label: String) {
+    COOK_TORRANCE_GGX("Cook-Torrance (GGX)"),
+    GGX("GGX"),
+    DISNEY_PRINCIPLED("Disney Principled BRDF"),
+    BECKMANN("Beckmann"),
+    BLINN_PHONG("Blinn-Phong"),
+    PHONG("Phong"),
+    LAMBERT("Lambert")
+}
+
+enum class NovaRenderQualityTier(val label: String, val renderScale: Float) {
+    STUDIO("Studio", 1.5f),
+    CINEMATIC("Cinematic", 1.25f),
+    REALTIME_ULTRA("Realtime Ultra", 1.0f),
+    REALTIME_BALANCED("Realtime Balanced", 0.85f),
+    EFFICIENCY("Efficiency", 0.65f),
+    COMPATIBILITY("Compatibility", 0.5f)
+}
+
 object NovaVisualEnginePresets {
-    /** Section 11 Default Premium Profile: Nova Obsidian */
+    /** Section 11 Default Premium Profile: Nova Obsidian (Clean Optical Glass — Zero Grain / Zero Glow) */
     val NovaObsidianDefault = NovaVisualMaterialProfile(
         styleId = "smoked-glass",
-        nameTr = "Nova Obsidian (Default)",
+        nameTr = "Nova Obsidian (Default · Grensiz/Glowsuz)",
         category = NovaStyleCategory.GLASS,
         flagshipFamily = NovaFlagshipFamily.OBSIDIAN_GLASS,
         blurAlgorithm = NovaBlurAlgorithm.DUAL_KAWASE,
         colorSpace = NovaColorSpaceStandard.DISPLAY_P3,
-        ior = 1.48f,
-        dispersion = 0.18f,
-        roughness = 0.18f,
-        metalness = 0.04f,
+        ior = 1.5200f,
+        dispersion = 0.15f,
+        roughness = 0.12f,
+        metalness = 0.0f,
         blurDp = 20f,
         qualityProfile = NovaQualityProfile.BALANCED,
         effects = listOf(
             NovaOpticalEffectLayer("refraction", "Subtle Refraction", 8),
             NovaOpticalEffectLayer("fresnel", "Fresnel Edge Reflection", 5),
             NovaOpticalEffectLayer("reflection", "Environment Reflection", 6),
-            NovaOpticalEffectLayer("bloom", "Selective Bloom", 7)
+            NovaOpticalEffectLayer("ggx-specular", "Cook-Torrance GGX Specular (Glowsuz)", 5)
         )
     )
 
@@ -183,7 +209,7 @@ object NovaVisualEnginePresets {
         styleId = "diamond",
         nameTr = "Elmas Kırılımı",
         category = NovaStyleCategory.PHYSICAL,
-        ior = 2.42f,
+        ior = 2.4175f,
         dispersion = 0.92f,
         roughness = 0.02f,
         metalness = 0.14f,

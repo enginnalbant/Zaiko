@@ -58,6 +58,13 @@ import {
   type EffectMaskMode
 } from './v2-architecture';
 import { useNovaVisualEngine } from './NovaVisualContext';
+import {
+  NovaXControlCenterAndSignaturesPanel,
+  NovaXMaterialAndSignaturePanel,
+  NovaXMotionControlPanel,
+  NovaXOpticalLabPanel,
+  NovaXRenderArchitecturePanel
+} from './NovaXPanels';
 
 type ProductPillarTab = 'material' | 'effect' | 'motion' | 'runtime' | 'appearance';
 
@@ -289,30 +296,30 @@ export const NovaVisualStudio: React.FC<{
   const activeStackLayersCount = v2.effectStack.filter((l) => l.enabled).length;
 
   return (
-    <section className="zk-card nova-studio" aria-label="Nova Visual Engine 2.0">
+    <section className="zk-card nova-studio" aria-label="Nova Visual Engine X">
       {/* ===== HEADER & RUNTIME TELEMETRY ===== */}
       <div className="nova-studio-header">
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <span className="zk-badge info" style={{ fontSize: '0.7rem' }}>
-              NOVA VISUAL ENGINE 2.0
+              NOVA VISUAL ENGINE X
             </span>
             <span className="zk-badge healthy" style={{ fontSize: '0.7rem' }}>
-              {v2.flagshipFamilyId === 'obsidian-glass' ? 'NOVA OBSIDIAN DEFAULT' : compiled.style.nameTr}
+              {config.x.cleanGlassNoGrainNoGlow ? 'SAF OPTİK CAM (GRENSİZ · GLOWSUZ)' : compiled.style.nameTr}
             </span>
             <span className="zk-badge neutral" style={{ fontSize: '0.7rem' }}>
               {hardware.renderBackend} • {compiled.dynamicRenderGraph.totalFrameMs} ms/kare •{' '}
-              {compiled.dynamicRenderGraph.estimatedVramMb} MB VRAM
+              {compiled.dynamicRenderGraph.estimatedVramMb} MB VRAM • {config.x.brdfModel.toUpperCase()}
             </span>
             <span className="zk-badge warning" style={{ fontSize: '0.7rem' }}>
-              {v2.colorManagement.standard.toUpperCase()} • {compiled.profile.titleTr}
+              {v2.colorManagement.standard.toUpperCase()} • {config.x.renderQualityTier.toUpperCase()}
             </span>
           </div>
           <h2 style={{ fontSize: '1.22rem', margin: '6px 0 2px' }}>
-            Nova Visual Engine 2.0 — 5 Ürün Alanı &amp; Dinamik Render Graph Platformu
+            Nova Visual Engine X — Premium Optical Computing &amp; Lazy Studio Platformu
           </h2>
           <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--zk-text-secondary)' }}>
-            5 Amiral Cam Ailesi • 61 Stil • 94 Efekt • 12 Blur • 8 Yansıma • 11 Kırılım • 10 Işık • 4 Animasyon Sistemi • 8 Çekirdek Motor
+            48 Materyal Ailesi • 110+ Efekt • 68+ Animasyon • 7 BRDF • 14 Kontrol Bölümü • 6 Render Tier • 15 İmza Teknolojisi • Runtime/Studio Ayrımı
           </p>
         </div>
 
@@ -323,7 +330,7 @@ export const NovaVisualStudio: React.FC<{
             className="zk-btn primary sm"
             onClick={() => {
               applyNovaObsidianDefault();
-              notify('Nova Obsidian varsayılan premium profili uygulandı');
+              notify('Nova Obsidian (Grensiz & Glowsuz) varsayılan profili uygulandı');
             }}
           >
             ◆ Nova Obsidian Varsayılan
@@ -358,7 +365,7 @@ export const NovaVisualStudio: React.FC<{
             className="zk-btn sm ghost"
             onClick={() => {
               resetToDefault();
-              notify('Nova Visual Engine 2.0 sıfırlandı');
+              notify('Nova Visual Engine X sıfırlandı');
             }}
           >
             Sıfırla
@@ -368,18 +375,18 @@ export const NovaVisualStudio: React.FC<{
 
       {/* ===== LIVE INTERACTIVE WEBGL2 OPTICAL & 3D SPATIAL STAGE ===== */}
       <div className="nova-shader-stage">
-        <canvas ref={canvasRef} aria-label="Nova 2.0 WebGL2 Optik & 3D Uzamsal Shader Sahnesi" />
+        <canvas ref={canvasRef} aria-label="Nova X WebGL2 Optik & 3D Uzamsal Shader Sahnesi" />
         <div className="nova-shader-overlay">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, flexWrap: 'wrap' }}>
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
               <span className="nova-shader-pill">
-                {compiled.style.nameTr} ({compiled.style.category === 'physical' ? 'Fiziksel Materyal' : 'Cam Modeli'})
+                {compiled.style.nameTr} ({config.x.materialFamilyId})
               </span>
               <span className="nova-shader-pill">
-                IOR {config.material.ior.toFixed(2)} • Blur {v2.blurAlgorithm} ({config.material.blurRadius}px) • Dispersiyon {config.material.dispersion}%
+                IOR {config.material.ior.toFixed(config.x.iorPrecisionDecimals)} • {v2.blurAlgorithm} ({config.material.blurRadius}px) • BRDF: {config.x.brdfModel}
               </span>
               <span className="nova-shader-pill">
-                Pass: {compiled.dynamicRenderGraph.activePassCount}/12 Aktif ({compiled.dynamicRenderGraph.skippedPassCount} Atlandı)
+                Pass: {compiled.dynamicRenderGraph.activePassCount}/12 ({compiled.dynamicRenderGraph.skippedPassCount} Atlandı)
               </span>
             </div>
             <div style={{ display: 'flex', gap: 6, pointerEvents: 'auto' }}>
@@ -392,7 +399,7 @@ export const NovaVisualStudio: React.FC<{
                   notify(v2.spatial3D ? '2D Cam Panel Modu' : '3D Spatial Material System aktif');
                 }}
               >
-                {v2.spatial3D ? '◆ 3D Spatial Aktif' : '◇ 2D Panel / 3D Uzamsal'}
+                {v2.spatial3D ? '◆ 3D Spatial Aktif' : '◇ 2D / 3D Spatial'}
               </button>
               <span className="nova-shader-pill">
                 {shaderBackendLabel} • {lastCompileMs.toFixed(1)} ms
@@ -402,7 +409,7 @@ export const NovaVisualStudio: React.FC<{
 
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 8, flexWrap: 'wrap' }}>
             <span className="nova-shader-pill">
-              İmleci cam üzerinde gezdirin — Snell kırılımı, Fresnel kenar, {v2.spatial3D ? '3D uzamsal eğim' : '2D lens'} ve dinamik ışık tepkisi
+              Karakter: Yüzey {config.x.characterBinding.surface} · Kenar {config.x.characterBinding.edges} · Hover {config.x.characterBinding.hover}
             </span>
             <span className="nova-shader-pill">
               Efekt Katmanı: {activeStackLayersCount} • GPU Bütçe: {compiled.usedEffectBudget}/{compiled.profile.maxEffectBudget}
@@ -411,14 +418,14 @@ export const NovaVisualStudio: React.FC<{
         </div>
       </div>
 
-      {/* ===== 5 CORE PRODUCT AREA TABS (SECTION 12) ===== */}
-      <div className="nova-tab-bar" role="tablist" aria-label="Nova Visual Engine 2.0 Ürün Alanları">
+      {/* ===== 5 CORE PRODUCT AREA TABS (COMPACT SINGLE-ROW AT 1440px) ===== */}
+      <div className="nova-tab-bar" role="tablist" aria-label="Nova Visual Engine X Ürün Alanları">
         {[
-          { id: 'material', label: `1. Material Studio (${stats.visualStylesCount})` },
-          { id: 'effect', label: `2. Effect Studio (${activeStackLayersCount} Katman • ${stats.visualEffectsCount} Efekt)` },
-          { id: 'motion', label: `3. Motion Studio (Timeline • ${stats.animationsCount})` },
-          { id: 'runtime', label: `4. Visual Runtime (Render Graph • WGSL)` },
-          { id: 'appearance', label: `5. Appearance Center (8 Kapsam • Display P3)` }
+          { id: 'material', label: `1. Material Studio (48+61)` },
+          { id: 'effect', label: `2. Optical Lab (110+)` },
+          { id: 'motion', label: `3. Motion Studio (68+)` },
+          { id: 'runtime', label: `4. Visual Runtime (6 Tier)` },
+          { id: 'appearance', label: `5. Control Center (14 Bölüm)` }
         ].map((t) => (
           <button
             key={t.id}
@@ -435,10 +442,11 @@ export const NovaVisualStudio: React.FC<{
       </div>
 
       {/* ========================================================================
-          PRODUCT 1: MATERIAL STUDIO (5 FLAGSHIP GLASS FAMILIES + 61 STYLES + PROCEDURAL NODES + LIGHTING + MICRO-SURFACE)
+          PRODUCT 1: MATERIAL STUDIO (48 FAMILIES + 10 SIGNATURES + 4 CHARACTERS + 0.0001 IOR + 61 STYLES + PROCEDURAL NODES)
           ======================================================================== */}
       {activePillar === 'material' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <NovaXMaterialAndSignaturePanel onNotify={notify} />
           {/* 10 Optical Pillars */}
           <div className="nova-panel-box">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, flexWrap: 'wrap', gap: 6 }}>
@@ -679,6 +687,7 @@ export const NovaVisualStudio: React.FC<{
           ======================================================================== */}
       {activePillar === 'effect' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <NovaXOpticalLabPanel onNotify={notify} />
           {/* Photoshop-Style Layered Effect Stack Editor */}
           <div className="nova-panel-box">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
@@ -1073,6 +1082,7 @@ export const NovaVisualStudio: React.FC<{
           ======================================================================== */}
       {activePillar === 'motion' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <NovaXMotionControlPanel />
           {/* Synchronized Multi-Track Animation Composition Timeline */}
           <div className="nova-panel-box">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
@@ -1249,6 +1259,7 @@ export const NovaVisualStudio: React.FC<{
           ======================================================================== */}
       {activePillar === 'runtime' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <NovaXRenderArchitecturePanel onNotify={notify} />
           {/* Dynamic Dependency-Solved 12-Pass Render Graph & Visual Performance Intelligence */}
           <div className="nova-panel-box">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
@@ -1399,6 +1410,7 @@ export const NovaVisualStudio: React.FC<{
           ======================================================================== */}
       {activePillar === 'appearance' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <NovaXControlCenterAndSignaturesPanel onNotify={notify} />
           {/* Nova Obsidian Default Profile Hero */}
           <div className="nova-panel-box" style={{ borderColor: 'rgba(99, 102, 241, 0.45)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>

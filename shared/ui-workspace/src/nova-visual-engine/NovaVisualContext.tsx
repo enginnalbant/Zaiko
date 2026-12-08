@@ -28,7 +28,8 @@ import {
   type NovaQualityProfileId,
   type NovaV2ExtensionState,
   type NovaVersionedPreset,
-  type NovaVisualConfig
+  type NovaVisualConfig,
+  type NovaXExtensionState
 } from './core-engines';
 import {
   NOVA_FLAGSHIP_GLASS_FAMILIES,
@@ -37,6 +38,13 @@ import {
   type NovaEffectStackLayer,
   type ProceduralMaterialNode
 } from './v2-architecture';
+import {
+  NOVA_X_EFFECT_COMBO_PRESETS,
+  NOVA_X_MATERIAL_FAMILIES,
+  NOVA_X_SIGNATURE_STYLES_10,
+  type BlurOverrideLayer,
+  type OverrideScopeKey
+} from './x-architecture';
 import './nova-visual-engine.css';
 
 interface NovaVisualContextValue {
@@ -55,6 +63,13 @@ interface NovaVisualContextValue {
   applyFlagshipFamily: (familyId: FlagshipMaterialFamily['id']) => void;
   applyNovaObsidianDefault: () => void;
   patchV2: (updater: Partial<NovaV2ExtensionState> | ((prev: NovaV2ExtensionState) => NovaV2ExtensionState)) => void;
+  patchX: (updater: Partial<NovaXExtensionState> | ((prev: NovaXExtensionState) => NovaXExtensionState)) => void;
+  applyMaterialFamily48: (familyId: string) => void;
+  applySignatureStyle10: (signatureId: string) => void;
+  applyEffectComboPreset: (comboId: string) => void;
+  updateBlurOverrideLayer: (scope: OverrideScopeKey, patch: Partial<BlurOverrideLayer>) => void;
+  toggleSignatureTech: (sigId: string) => void;
+  exportTypedSchemaV1Json: () => string;
   updateEffectStackLayer: (layerId: string, patch: Partial<NovaEffectStackLayer>) => void;
   reorderEffectStackLayer: (layerId: string, dir: -1 | 1) => void;
   addEffectStackLayer: (effectId: string) => void;
@@ -499,6 +514,130 @@ export const NovaVisualProvider: React.FC<{
     [commitConfig, config]
   );
 
+  const patchX = useCallback(
+    (updater: Partial<NovaXExtensionState> | ((prev: NovaXExtensionState) => NovaXExtensionState)) => {
+      const nextX = typeof updater === 'function' ? updater(config.x) : { ...config.x, ...updater };
+      commitConfig({ ...config, x: nextX }, 'params:updated', 'NovaXRuntime');
+    },
+    [commitConfig, config]
+  );
+
+  const applyMaterialFamily48 = useCallback(
+    (familyId: string) => {
+      const fam = NOVA_X_MATERIAL_FAMILIES.find((m) => m.id === familyId);
+      if (!fam) return;
+      const base = createConfigFromStyle(fam.mappedStyleId, config);
+      const next: NovaVisualConfig = {
+        ...base,
+        presetName: fam.nameTr,
+        material: {
+          ...base.material,
+          tintHex: fam.baseColor,
+          opacity: Math.round(fam.opacity * 100),
+          transparency: Math.round((1 - fam.opacity) * 100),
+          transmission: Math.round(fam.transmission * 100),
+          thickness: Math.round(fam.thickness * 15),
+          ior: fam.ior,
+          dispersion: Math.min(100, Math.round((fam.dispersion / 0.068) * 100)),
+          roughness: Math.round(fam.roughness * 100),
+          metalness: Math.round(fam.metalness * 100)
+        },
+        x: { ...config.x, materialFamilyId: fam.id }
+      };
+      commitConfig(next, 'style:changed', 'MaterialCore', { familyId });
+    },
+    [commitConfig, config]
+  );
+
+  const applySignatureStyle10 = useCallback(
+    (signatureId: string) => {
+      const sig = NOVA_X_SIGNATURE_STYLES_10.find((s) => s.id === signatureId);
+      if (!sig) return;
+      const fam = NOVA_X_MATERIAL_FAMILIES.find((m) => m.id === sig.materialFamilyId) || NOVA_X_MATERIAL_FAMILIES[0];
+      const base = createConfigFromStyle(fam.mappedStyleId, config);
+      const next: NovaVisualConfig = {
+        ...base,
+        presetName: sig.name,
+        material: {
+          ...base.material,
+          tintHex: fam.baseColor,
+          opacity: Math.round(fam.opacity * 100),
+          transparency: Math.round((1 - fam.opacity) * 100),
+          transmission: Math.round(fam.transmission * 100),
+          thickness: Math.round(fam.thickness * 15),
+          ior: fam.ior,
+          dispersion: Math.min(100, Math.round((fam.dispersion / 0.068) * 100)),
+          roughness: Math.round(fam.roughness * 100),
+          metalness: Math.round(fam.metalness * 100)
+        },
+        x: {
+          ...config.x,
+          materialFamilyId: fam.id,
+          characterBinding: { ...sig.characterBinding },
+          brdfModel: sig.brdf,
+          activeSignatureStyleId: sig.id
+        }
+      };
+      commitConfig(next, 'style:changed', 'NovaXSignature', { signatureId });
+    },
+    [commitConfig, config]
+  );
+
+  const applyEffectComboPreset = useCallback(
+    (comboId: string) => {
+      const combo = NOVA_X_EFFECT_COMBO_PRESETS.find((c) => c.id === comboId);
+      if (!combo) return;
+      const fam = NOVA_X_MATERIAL_FAMILIES.find((m) => m.id === combo.materialFamilyId) || NOVA_X_MATERIAL_FAMILIES[0];
+      const base = createConfigFromStyle(fam.mappedStyleId, config);
+      commitConfig(
+        {
+          ...base,
+          presetName: combo.name,
+          material: {
+            ...base.material,
+            tintHex: fam.baseColor,
+            ior: fam.ior,
+            dispersion: Math.min(100, Math.round((fam.dispersion / 0.068) * 100)),
+            roughness: Math.round(fam.roughness * 100)
+          },
+          x: {
+            ...config.x,
+            materialFamilyId: fam.id,
+            brdfModel: combo.brdf,
+            activeComboId: combo.id
+          }
+        },
+        'effect:toggled',
+        'OpticalEffectsLab',
+        { comboId }
+      );
+    },
+    [commitConfig, config]
+  );
+
+  const updateBlurOverrideLayer = useCallback(
+    (scope: OverrideScopeKey, patch: Partial<BlurOverrideLayer>) => {
+      const nextCascade = config.x.blurOverrideCascade.map((l) => (l.scope === scope ? { ...l, ...patch } : l));
+      commitConfig({ ...config, x: { ...config.x, blurOverrideCascade: nextCascade } }, 'params:updated', 'ControlCenter', { scope });
+    },
+    [commitConfig, config]
+  );
+
+  const toggleSignatureTech = useCallback(
+    (sigId: string) => {
+      const exists = config.x.enabledSignatures.includes(sigId);
+      const nextList = exists
+        ? config.x.enabledSignatures.filter((id) => id !== sigId)
+        : [...config.x.enabledSignatures, sigId];
+      commitConfig({ ...config, x: { ...config.x, enabledSignatures: nextList } }, 'params:updated', 'NovaSignature');
+    },
+    [commitConfig, config]
+  );
+
+  const exportTypedSchemaV1Json = useCallback(() => {
+    return JSON.stringify(compiled.typedSchemaV1, null, 2);
+  }, [compiled.typedSchemaV1]);
+
   const value = useMemo<NovaVisualContextValue>(
     () => ({
       config,
@@ -516,6 +655,13 @@ export const NovaVisualProvider: React.FC<{
       applyFlagshipFamily,
       applyNovaObsidianDefault,
       patchV2,
+      patchX,
+      applyMaterialFamily48,
+      applySignatureStyle10,
+      applyEffectComboPreset,
+      updateBlurOverrideLayer,
+      toggleSignatureTech,
+      exportTypedSchemaV1Json,
       updateEffectStackLayer,
       reorderEffectStackLayer,
       addEffectStackLayer,
@@ -554,6 +700,13 @@ export const NovaVisualProvider: React.FC<{
       applyFlagshipFamily,
       applyNovaObsidianDefault,
       patchV2,
+      patchX,
+      applyMaterialFamily48,
+      applySignatureStyle10,
+      applyEffectComboPreset,
+      updateBlurOverrideLayer,
+      toggleSignatureTech,
+      exportTypedSchemaV1Json,
       updateEffectStackLayer,
       reorderEffectStackLayer,
       addEffectStackLayer,

@@ -3,13 +3,11 @@
    GEOMETRIC FORMS, LIQUID/PHYSICS/LIGHT ANIMATIONS & STUDIO UI
    ============================================================================ */
 
-/* 1. PROCEDURAL SURFACE PATTERNS (61 Visual Styles) */
+/* 1. PROCEDURAL SURFACE PATTERNS (Clean Optical Glass — Zero Grain / Zero Glow) */
 [data-nova-pattern="frost-grain"] .zk-card,
 [data-nova-pattern="frost-grain"] .glass-liquid {
   background-image:
-    radial-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 0),
-    linear-gradient(var(--nova-light-dir, 145deg), color-mix(in oklch, var(--nova-light-temp-tint, #fff) 16%, transparent), transparent 55%);
-  background-size: 6px 6px, 100% 100%;
+    linear-gradient(var(--nova-light-dir, 145deg), color-mix(in oklch, var(--nova-light-temp-tint, #fff) 14%, transparent), transparent 58%);
 }
 
 [data-nova-pattern="satin-sheen"] .zk-card,
@@ -634,6 +632,88 @@
 
 :root[data-nova-toast-style="crystal-glass"] .zk-approval-toast {
   border-color: rgba(186, 230, 253, 0.58);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 16px 38px rgba(14, 165, 233, 0.25);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 14px 30px rgba(0, 0, 0, 0.32);
 }
+
+/* ============================================================================
+   NOVA VISUAL ENGINE X — CLEAN OPTICAL GLASS (ZERO GRAIN / ZERO GLOW) & COMPOSABLE CHARACTERS
+   ============================================================================ */
+:root[data-nova-clean-glass="true"] {
+  --glass-glow: 0% !important;
+  --nova-edge-glow: 0% !important;
+  --nova-bloom: 0 !important;
+}
+
+:root[data-nova-clean-glass="true"] .zk-card,
+:root[data-nova-clean-glass="true"] .glass-liquid {
+  /* Crisp optical edge & depth shadow — zero neon/bloom halo, zero grain noise */
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.06),
+    0 12px 32px rgba(0, 0, 0, 0.34);
+}
+
+/* Non-mutually-exclusive Composable Visual Characters (Section 1) */
+:root[data-nova-char-edge="optical-luxury"] .zk-card,
+:root[data-nova-char-edge="optical-luxury"] .glass-liquid {
+  border-color: rgba(226, 238, 255, 0.34);
+}
+
+:root[data-nova-char-edge="obsidian"] .zk-card,
+:root[data-nova-char-edge="obsidian"] .glass-liquid {
+  border-color: rgba(148, 163, 184, 0.24);
+}
+
+:root[data-nova-char-hover="spectral"] .zk-card:hover {
+  border-color: rgba(186, 230, 253, 0.46);
+}
+
+/* Keep Studio tabs compact on a single row at 1440px */
+.nova-tab-btn {
+  padding: 7px 11px;
+  font-size: 0.76rem;
+  white-space: nowrap;
+}
+
+.nova-precision-box {
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  background: rgba(10, 15, 28, 0.52);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.nova-precision-readout {
+  font-family: var(--zk-font-mono);
+  font-size: 1.45rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: #f8fafc;
+}
+
+.nova-override-row {
+  display: grid;
+  grid-template-columns: 155px 1fr 78px 66px 66px;
+  gap: 6px;
+  align-items: center;
+  padding: 6px 8px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.025);
+  font-size: 0.74rem;
+}
+
+.nova-override-row.winner {
+  border-color: rgba(56, 189, 248, 0.55);
+  background: rgba(14, 165, 233, 0.12);
+}
+
+@media (max-width: 780px) {
+  .nova-override-row {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
 
