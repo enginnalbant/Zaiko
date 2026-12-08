@@ -51,9 +51,6 @@ import { NovaVisualProvider } from './nova-visual-engine/NovaVisualContext';
 import { NovaWallpaperProvider } from './nova-wallpaper-engine/NovaWallpaperContext';
 import { WallpaperBackdropCanvas } from './nova-wallpaper-engine/WallpaperBackdropCanvas';
 
-const LazyNovaVisualStudio = React.lazy(() =>
-  import('./nova-visual-engine/NovaVisualStudio').then((m) => ({ default: m.NovaVisualStudio }))
-);
 const LazyNovaWallpaperStudio = React.lazy(() =>
   import('./nova-wallpaper-engine/NovaWallpaperStudio').then((m) => ({ default: m.NovaWallpaperStudio }))
 );
@@ -78,8 +75,7 @@ type NavRouteId =
   | 'sync'
   | 'graph'
   | 'studio'
-  | 'wallpaper'
-  | 'atelier';
+  | 'wallpaper';
 
 const NAV_ITEMS: Array<{ id: NavRouteId; labelTr: string; shortTr: string; icon: React.FC<{ size?: number }> }> = [
   { id: 'dashboard', labelTr: 'Ana Sayfa Kokpiti', shortTr: 'Özet', icon: ZaikoSvgIcons.Dashboard },
@@ -91,9 +87,8 @@ const NAV_ITEMS: Array<{ id: NavRouteId; labelTr: string; shortTr: string; icon:
   { id: 'ai', labelTr: 'Zaiko AI Asistanı', shortTr: 'Zaiko AI', icon: ZaikoSvgIcons.AiSpark },
   { id: 'sync', labelTr: 'Senkronizasyon & Cihaz', shortTr: 'Eşitleme', icon: ZaikoSvgIcons.SyncHub },
   { id: 'graph', labelTr: 'Veritabanı & Çift Graf', shortTr: 'Çift Graf', icon: ZaikoSvgIcons.DualGraph },
-  { id: 'studio', labelTr: 'Nova Visual Engine X', shortTr: 'Nova X', icon: ZaikoSvgIcons.DisplayStudio },
-  { id: 'wallpaper', labelTr: 'Nova Wallpaper Studio', shortTr: 'Duvar Kağıdı', icon: ZaikoSvgIcons.DisplayStudio },
-  { id: 'atelier', labelTr: 'Nova Visual Atelier X', shortTr: 'Atelier X', icon: ZaikoSvgIcons.AiSpark }
+  { id: 'studio', labelTr: 'Liquid Glass Studio · Atelier X', shortTr: 'Atelier X', icon: ZaikoSvgIcons.DisplayStudio },
+  { id: 'wallpaper', labelTr: 'Nova Wallpaper Studio', shortTr: 'Duvar Kağıdı', icon: ZaikoSvgIcons.DisplayStudio }
 ];
 
 const SIMULATED_VIEWPORTS: Array<{ id: string; labelTr: string; width: number | null; height: number | null; pointer: 'coarse' | 'fine'; platform: 'ANDROID' | 'WEB' | 'WINDOWS' }> = [
@@ -576,7 +571,11 @@ export const ZaikoMultiPlatformWorkspace: React.FC<{
   const isCompactPhone = viewportProfile.navigationMode === 'BOTTOM_BAR';
   const isRail =
     viewportProfile.navigationMode === 'COLLAPSIBLE_RAIL' || viewportProfile.navigationMode === 'PERSISTENT_RAIL';
-  const showStickyInspector = viewportProfile.paneCount >= 2 && (activeRoute === 'inventory' || viewportProfile.paneCount === 3);
+  const showStickyInspector =
+    activeRoute !== 'studio' &&
+    activeRoute !== 'wallpaper' &&
+    viewportProfile.paneCount >= 2 &&
+    (activeRoute === 'inventory' || viewportProfile.paneCount === 3);
 
   const renderProductInspectorContent = () => {
     if (!selectedProduct) {
@@ -2373,223 +2372,64 @@ export const ZaikoMultiPlatformWorkspace: React.FC<{
                     </Suspense>
                   )}
 
-                  {activeRoute === 'atelier' && (
+                  {activeRoute === 'studio' && (
                     <Suspense
                       fallback={
-                        <section className="zk-card" style={{ padding: 24, textAlign: 'center' }}>
-                          <strong>Nova Visual Atelier X yükleniyor…</strong>
+                        <section className="zk-card" style={{ padding: 28, textAlign: 'center' }}>
+                          <strong>Liquid Glass Studio · Nova Visual Atelier X yükleniyor…</strong>
                           <div style={{ fontSize: '0.78rem', color: 'var(--zk-text-secondary)', marginTop: 4 }}>
-                            Atelier X, masaüstü runtime’dan ayrı olarak isteğe bağlı yüklenir (Section 15)
+                            Atelier X sihirbazı masaüstü runtime’dan ayrı olarak isteğe bağlı yüklenir (Section 15)
                           </div>
                         </section>
                       }
                     >
-                      <LazyNovaVisualAtelier onNotify={triggerToast} />
-                    </Suspense>
-                  )}
-
-                  {activeRoute === 'studio' && (
-                    <>
-                      <Suspense
-                        fallback={
-                          <section className="zk-card" style={{ padding: 24, textAlign: 'center' }}>
-                            <strong>Nova Visual Engine X Studio yükleniyor…</strong>
-                            <div style={{ fontSize: '0.78rem', color: 'var(--zk-text-secondary)', marginTop: 4 }}>
-                              Studio modülleri ana runtime’dan ayrı olarak isteğe bağlı yüklenir (Section 15)
-                            </div>
-                          </section>
-                        }
-                      >
-                        <LazyNovaVisualStudio onNotify={triggerToast} />
-                      </Suspense>
-
-                      <LiquidGlassStudioPanel
-                        config={effectiveGlassConfig}
-                        onChange={(updater) => {
-                          setGlassConfig((prev) => {
-                            const next = typeof updater === 'function' ? updater(prev) : updater;
-                            if (next.oledTrueBlack) setThemeMode('oled');
-                            else if (next.scheme === 'light') setThemeMode('light');
-                            else setThemeMode('dark');
-                            return next;
-                          });
-                        }}
-                        legibility={resolvedLiquidGlass.legibility}
+                      <LazyNovaVisualAtelier
                         onNotify={triggerToast}
+                        workspace={{
+                          glassConfig: effectiveGlassConfig,
+                          onChangeGlassConfig: (updater) => {
+                            setGlassConfig((prev) => {
+                              const next = updater(prev);
+                              if (next.oledTrueBlack) setThemeMode('oled');
+                              else if (next.scheme === 'light') setThemeMode('light');
+                              else setThemeMode('dark');
+                              return next;
+                            });
+                          },
+                          legibility: resolvedLiquidGlass.legibility,
+                          themeMode,
+                          onChangeThemeMode: (mode) => {
+                            setThemeMode(mode);
+                            setGlassConfig((prev) => ({
+                              ...prev,
+                              scheme: mode === 'light' ? 'light' : mode === 'system' ? (liveWindowSize.sysDark ? 'dark' : 'light') : 'dark',
+                              oledTrueBlack: mode === 'oled'
+                            }));
+                          },
+                          gamutMode,
+                          onChangeGamutMode: setGamutMode,
+                          resolvedColorSummaryTr: resolvedColor.summaryTr,
+                          highContrast,
+                          onChangeHighContrast: setHighContrast,
+                          oledGuard,
+                          onChangeOledGuard: setOledGuard,
+                          fontTreeId,
+                          onChangeFontTreeId: setFontTreeId,
+                          monoTreeId,
+                          onChangeMonoTreeId: setMonoTreeId,
+                          fontScale,
+                          onChangeFontScale: setFontScale,
+                          density,
+                          onChangeDensity: setDensity,
+                          reducedMotion,
+                          onChangeReducedMotion: setReducedMotion,
+                          simViewportId,
+                          onChangeSimViewportId: setSimViewportId,
+                          simulatedViewports: SIMULATED_VIEWPORTS.map((vp) => ({ id: vp.id, labelTr: vp.labelTr })),
+                          fpsStats
+                        }}
                       />
-
-                      <div className="zk-two-col">
-                        <section className="zk-card">
-                          <h2 style={{ fontSize: '1rem', marginBottom: 8 }}>DCI-P3 / Display-P3 Renk Gamutu &amp; OLED Tam Siyah Motoru</h2>
-                          <div style={{ fontSize: '0.8rem', color: 'var(--zk-text-secondary)', marginBottom: 10 }}>
-                            {resolvedColor.summaryTr}
-                          </div>
-
-                          <div style={{ fontSize: '0.78rem', fontWeight: 700, marginBottom: 6 }}>Tema Modu</div>
-                          <div className="zk-chip-row" style={{ marginBottom: 12 }}>
-                            {[
-                              { id: 'light', label: 'Açık Cam' },
-                              { id: 'dark', label: 'Koyu Cam' },
-                              { id: 'oled', label: 'OLED Saf Siyah (#000000)' },
-                              { id: 'system', label: 'Sistem Otomatik' }
-                            ].map((t) => (
-                              <button
-                                key={t.id}
-                                id={`btn-theme-${t.id}`}
-                                type="button"
-                                className={`zk-chip ${themeMode === t.id ? 'active' : ''}`}
-                                onClick={() => {
-                                  setThemeMode(t.id as any);
-                                  setGlassConfig((prev) => ({
-                                    ...prev,
-                                    scheme: t.id === 'light' ? 'light' : t.id === 'system' ? (liveWindowSize.sysDark ? 'dark' : 'light') : 'dark',
-                                    oledTrueBlack: t.id === 'oled'
-                                  }));
-                                }}
-                              >
-                                {t.label}
-                              </button>
-                            ))}
-                          </div>
-
-                          <div style={{ fontSize: '0.78rem', fontWeight: 700, marginBottom: 6 }}>Renk Uzayı / Gamut Yönetimi</div>
-                          <div className="zk-chip-row" style={{ marginBottom: 12 }}>
-                            {[
-                              { id: 'auto', label: 'Otomatik Display-P3 Algıla' },
-                              { id: 'p3', label: 'Zorunlu DCI-P3 Geniş Gamut' },
-                              { id: 'srgb', label: 'Standart sRGB Kilitli' }
-                            ].map((g) => (
-                              <button
-                                key={g.id}
-                                type="button"
-                                className={`zk-chip ${gamutMode === g.id ? 'active' : ''}`}
-                                onClick={() => setGamutMode(g.id as any)}
-                              >
-                                {g.label}
-                              </button>
-                            ))}
-                          </div>
-
-                          <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-                            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.82rem', cursor: 'pointer' }}>
-                              <input type="checkbox" checked={highContrast} onChange={(e) => setHighContrast(e.target.checked)} />
-                              WCAG AAA Yüksek Kontrast
-                            </label>
-                            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.82rem', cursor: 'pointer' }}>
-                              <input type="checkbox" checked={oledGuard} onChange={(e) => setOledGuard(e.target.checked)} />
-                              OLED Yanma Koruması (Pixel-Shift)
-                            </label>
-                          </div>
-                        </section>
-
-                        <section className="zk-card">
-                          <h2 style={{ fontSize: '1rem', marginBottom: 8 }}>Geniş Font Ağacı & Tablo Tipografisi Motoru</h2>
-                          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                            <div>
-                              <label htmlFor="select-font-tree" style={{ fontSize: '0.78rem', fontWeight: 700, display: 'block', marginBottom: 4 }}>
-                                Ana Arayüz Yazı Tipi Ailesi (6 Dal)
-                              </label>
-                              <select
-                                id="select-font-tree"
-                                className="zk-select"
-                                value={fontTreeId}
-                                onChange={(e) => setFontTreeId(e.target.value)}
-                              >
-                                {TypographyTreeEngine.listPrimaryFonts().map((f) => (
-                                  <option key={f.id} value={f.id}>
-                                    {f.labelTr} — {f.categoryTr}
-                                  </option>
-                                ))}
-                              </select>
-                            </div>
-
-                            <div>
-                              <label htmlFor="select-mono-tree" style={{ fontSize: '0.78rem', fontWeight: 700, display: 'block', marginBottom: 4 }}>
-                                SKU, Barkod & Tablo Veri Yazı Tipi (4 Dal)
-                              </label>
-                              <select
-                                id="select-mono-tree"
-                                className="zk-select"
-                                value={monoTreeId}
-                                onChange={(e) => setMonoTreeId(e.target.value)}
-                              >
-                                {TypographyTreeEngine.listMonoFonts().map((m) => (
-                                  <option key={m.id} value={m.id}>
-                                    {m.labelTr}
-                                  </option>
-                                ))}
-                              </select>
-                            </div>
-
-                            <div>
-                              <label htmlFor="range-font-scale" style={{ fontSize: '0.78rem', fontWeight: 700, display: 'block', marginBottom: 4 }}>
-                                Dinamik Ölçek: %{Math.round(fontScale * 100)} (İ/ı/Ş/ğ/Ü/ö/Ç + Tabular Numerals Etkin)
-                              </label>
-                              <input
-                                id="range-font-scale"
-                                type="range"
-                                min="0.85"
-                                max="1.30"
-                                step="0.05"
-                                value={fontScale}
-                                onChange={(e) => setFontScale(Number(e.target.value))}
-                                style={{ width: '100%' }}
-                              />
-                            </div>
-                          </div>
-                        </section>
-                      </div>
-
-                      <div className="zk-two-col">
-                        <section className="zk-card">
-                          <h2 style={{ fontSize: '1rem', marginBottom: 8 }}>Akıllı Ekran Boyutlandırma & Cihaz Önizleyici</h2>
-                          <p style={{ fontSize: '0.8rem', color: 'var(--zk-text-secondary)', marginTop: 0 }}>
-                            Android Telefon, Katlanabilir/Tablet, Dizüstü ve Windows PC düzenlerini anında test edin
-                          </p>
-                          <div className="zk-chip-row">
-                            {SIMULATED_VIEWPORTS.map((vp) => (
-                              <button
-                                key={vp.id}
-                                type="button"
-                                className={`zk-chip ${simViewportId === vp.id ? 'active' : ''}`}
-                                onClick={() => setSimViewportId(vp.id)}
-                              >
-                                {vp.labelTr}
-                              </button>
-                            ))}
-                          </div>
-                        </section>
-
-                        <section className="zk-card">
-                          <h2 style={{ fontSize: '1rem', marginBottom: 8 }}>Yüksek FPS Performans & Etkileşim Koreografisi</h2>
-                          <div style={{ fontSize: '0.82rem', display: 'flex', flexDirection: 'column', gap: 6 }}>
-                            <div>
-                              Cihaz Katmanı: <strong>{fpsStats.tierLabelTr}</strong>
-                            </div>
-                            <div className="zk-mono">
-                              Hedef Yenileme: {fpsStats.targetRefreshHz} Hz • P50: {fpsStats.p50Ms}ms • P95: {fpsStats.p95Ms}ms • P99: {fpsStats.p99Ms}ms
-                            </div>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 6, flexWrap: 'wrap' }}>
-                              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
-                                <input
-                                  type="checkbox"
-                                  checked={reducedMotion}
-                                  onChange={(e) => setReducedMotion(e.target.checked)}
-                                />
-                                Azaltılmış Hareket (0ms Geçiş)
-                              </label>
-                              <button
-                                type="button"
-                                className="zk-btn sm success"
-                                onClick={() => triggerToast('Onay Mührü ve Çizgisel Checkmark Animasyonu Test Edildi!')}
-                              >
-                                Onay Efekti Test Et ({InteractionMotionEngine.presets.APPROVAL_STAMP.durationMs}ms)
-                              </button>
-                            </div>
-                          </div>
-                        </section>
-                      </div>
-                    </>
+                    </Suspense>
                   )}
                 </main>
 

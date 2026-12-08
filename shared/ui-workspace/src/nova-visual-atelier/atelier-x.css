@@ -1,0 +1,656 @@
+/* ============================================================================
+   NOVA VISUAL ATELIER X — DEDICATED LIQUID GLASS STUDIO UI + UX + GUI SYSTEM
+   Clean Optical Glass Mandate: Zero Grain · Zero Artificial Glow · Crisp 1px Specular Hairlines
+   ============================================================================ */
+
+.atelier-root {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+  border-radius: 22px;
+  background: linear-gradient(165deg, rgba(10, 15, 28, 0.78), rgba(7, 11, 22, 0.88));
+  border: 1px solid rgba(226, 238, 255, 0.16);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 24px 60px rgba(0, 0, 0, 0.42);
+  backdrop-filter: blur(22px) saturate(145%);
+  color: #f1f5f9;
+  position: relative;
+}
+
+.atelier-root button:focus-visible,
+.atelier-root input:focus-visible,
+.atelier-root select:focus-visible,
+.atelier-root textarea:focus-visible {
+  outline: 2px solid #38bdf8;
+  outline-offset: 2px;
+}
+
+.atelier-mono {
+  font-family: var(--zk-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ----- TOP COMMAND BAR ----- */
+.atelier-topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding-bottom: 12px;
+  border-bottom: 1px solid rgba(226, 238, 255, 0.11);
+}
+
+.atelier-brand-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.atelier-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  border: 1px solid rgba(226, 238, 255, 0.16);
+  background: rgba(255, 255, 255, 0.05);
+  color: #e2e8f0;
+  white-space: nowrap;
+}
+
+.atelier-pill.sky {
+  background: rgba(56, 189, 248, 0.14);
+  border-color: rgba(56, 189, 248, 0.42);
+  color: #7dd3fc;
+}
+
+.atelier-pill.emerald {
+  background: rgba(16, 185, 129, 0.14);
+  border-color: rgba(52, 211, 153, 0.4);
+  color: #6ee7b7;
+}
+
+.atelier-pill.amber {
+  background: rgba(245, 158, 11, 0.16);
+  border-color: rgba(251, 191, 36, 0.45);
+  color: #fcd34d;
+}
+
+.atelier-pill.rose {
+  background: rgba(244, 63, 94, 0.16);
+  border-color: rgba(251, 113, 133, 0.45);
+  color: #fda4af;
+}
+
+.atelier-title {
+  margin: 6px 0 2px;
+  font-size: 1.24rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: #f8fafc;
+}
+
+.atelier-subtitle {
+  margin: 0;
+  font-size: 0.78rem;
+  color: #94a3b8;
+  line-height: 1.45;
+}
+
+.atelier-topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* ----- MODE NAVIGATION STRIP ----- */
+.atelier-mode-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 6px;
+  border-radius: 14px;
+  background: rgba(15, 23, 42, 0.56);
+  border: 1px solid rgba(226, 238, 255, 0.1);
+}
+
+.atelier-mode-tabs {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.atelier-mode-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 11px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #cbd5e1;
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 160ms ease, border-color 160ms ease, color 160ms ease;
+}
+
+.atelier-mode-btn:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: #f8fafc;
+}
+
+.atelier-mode-btn.active {
+  background: linear-gradient(180deg, rgba(56, 189, 248, 0.2), rgba(56, 189, 248, 0.1));
+  border-color: rgba(56, 189, 248, 0.48);
+  color: #f0f9ff;
+}
+
+.atelier-segmented {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: rgba(2, 6, 23, 0.55);
+  border: 1px solid rgba(226, 238, 255, 0.1);
+}
+
+.atelier-seg-btn {
+  padding: 5px 9px;
+  border-radius: 7px;
+  border: none;
+  background: transparent;
+  color: #94a3b8;
+  font-size: 0.71rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 140ms ease;
+}
+
+.atelier-seg-btn.active {
+  background: rgba(56, 189, 248, 0.22);
+  color: #e0f2fe;
+}
+
+/* ----- 5-AREA COORDINATED GRID (Section 12) ----- */
+.atelier-shell {
+  display: grid;
+  grid-template-columns: minmax(220px, 248px) minmax(0, 1.55fr) minmax(305px, 370px);
+  gap: 14px;
+  align-items: start;
+}
+
+.atelier-shell.preview-expanded {
+  grid-template-columns: minmax(200px, 224px) minmax(0, 1fr) minmax(420px, 1.25fr);
+}
+
+@media (max-width: 1240px) {
+  .atelier-shell,
+  .atelier-shell.preview-expanded {
+    grid-template-columns: minmax(210px, 235px) minmax(0, 1fr);
+  }
+  .atelier-right-dock {
+    grid-column: 1 / -1;
+    display: grid !important;
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (max-width: 860px) {
+  .atelier-shell,
+  .atelier-shell.preview-expanded {
+    grid-template-columns: 1fr;
+  }
+  .atelier-right-dock {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+/* ----- PANEL SURFACE ----- */
+.atelier-surface {
+  background: rgba(15, 23, 42, 0.52);
+  border: 1px solid rgba(226, 238, 255, 0.12);
+  border-radius: 16px;
+  padding: 12px 14px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+/* ----- 12.1 LEFT PANEL: 20-CHAPTER STORY RAIL ----- */
+.atelier-story-rail {
+  max-height: 780px;
+  overflow-y: auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.atelier-progress-track {
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+  margin-top: 6px;
+}
+
+.atelier-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #38bdf8, #818cf8);
+  transition: width 240ms ease;
+}
+
+.atelier-act-heading {
+  font-size: 0.65rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: #64748b;
+  padding: 4px 4px 2px;
+}
+
+.atelier-chapter-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  padding: 7px 9px;
+  border-radius: 11px;
+  border: 1px solid transparent;
+  background: rgba(255, 255, 255, 0.02);
+  color: #cbd5e1;
+  cursor: pointer;
+  transition: all 150ms ease;
+}
+
+.atelier-chapter-btn:hover {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(226, 238, 255, 0.14);
+  color: #f8fafc;
+}
+
+.atelier-chapter-btn.active {
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.18), rgba(99, 102, 241, 0.12));
+  border-color: rgba(56, 189, 248, 0.55);
+  color: #ffffff;
+}
+
+.atelier-chapter-dot {
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.63rem;
+  font-weight: 800;
+  background: rgba(255, 255, 255, 0.07);
+  color: #94a3b8;
+}
+
+.atelier-chapter-btn.active .atelier-chapter-dot {
+  background: #38bdf8;
+  color: #020617;
+}
+
+.atelier-chapter-btn.visited .atelier-chapter-dot {
+  background: rgba(16, 185, 129, 0.22);
+  color: #6ee7b7;
+}
+
+/* ----- 12.2 CENTER WORKSPACE ----- */
+.atelier-center {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.atelier-chapter-hero {
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.12), rgba(15, 23, 42, 0.65));
+  border: 1px solid rgba(56, 189, 248, 0.34);
+  border-radius: 16px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.atelier-journey-dots {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.atelier-journey-step {
+  font-size: 0.62rem;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  color: #94a3b8;
+}
+
+.atelier-journey-step.done {
+  background: rgba(56, 189, 248, 0.14);
+  border-color: rgba(56, 189, 248, 0.38);
+  color: #bae6fd;
+}
+
+/* ----- ADAPTIVE PRECISION CONTROL CARD (Section 4) ----- */
+.atelier-param-card {
+  background: rgba(12, 18, 34, 0.62);
+  border: 1px solid rgba(226, 238, 255, 0.11);
+  border-radius: 14px;
+  padding: 11px 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transition: border-color 150ms ease, background 150ms ease;
+  cursor: pointer;
+}
+
+.atelier-param-card:hover {
+  border-color: rgba(226, 238, 255, 0.24);
+}
+
+.atelier-param-card.selected {
+  border-color: rgba(56, 189, 248, 0.62);
+  background: rgba(15, 26, 48, 0.78);
+}
+
+.atelier-param-card.dirty {
+  border-left: 3px solid #fbbf24;
+}
+
+.atelier-slider-stage {
+  position: relative;
+  padding: 8px 0 4px;
+}
+
+.atelier-slider-band {
+  position: absolute;
+  top: 13px;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(52, 211, 153, 0.32);
+  border: 1px solid rgba(52, 211, 153, 0.45);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.atelier-slider-applied-tick {
+  position: absolute;
+  top: 9px;
+  width: 2px;
+  height: 14px;
+  border-radius: 2px;
+  background: #fbbf24;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.atelier-range-input {
+  position: relative;
+  z-index: 3;
+  width: 100%;
+  appearance: none;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  outline: none;
+  cursor: pointer;
+}
+
+.atelier-range-input::-webkit-slider-thumb {
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  background: #f8fafc;
+  border: 2px solid #38bdf8;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+  cursor: ew-resize;
+}
+
+.atelier-range-input::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  background: #f8fafc;
+  border: 2px solid #38bdf8;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+  cursor: ew-resize;
+}
+
+.atelier-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 7px;
+  border-radius: 8px;
+  border: 1px solid rgba(226, 238, 255, 0.14);
+  background: rgba(255, 255, 255, 0.04);
+  color: #cbd5e1;
+  font-size: 0.7rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 140ms ease;
+}
+
+.atelier-icon-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+}
+
+.atelier-icon-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.atelier-icon-btn.active {
+  background: rgba(56, 189, 248, 0.22);
+  border-color: rgba(56, 189, 248, 0.55);
+  color: #e0f2fe;
+}
+
+/* ----- 7-QUESTION KNOWLEDGE CARD & SVG INFLUENCE GRAPH ----- */
+.atelier-knowledge-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+
+@media (max-width: 680px) {
+  .atelier-knowledge-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.atelier-q-cell {
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(2, 6, 23, 0.42);
+  border: 1px solid rgba(226, 238, 255, 0.08);
+  font-size: 0.73rem;
+  line-height: 1.45;
+  color: #cbd5e1;
+}
+
+.atelier-q-cell strong {
+  display: block;
+  font-size: 0.67rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #7dd3fc;
+  margin-bottom: 2px;
+}
+
+/* ----- 12.3 RIGHT PANEL: LIVE PREVIEW 2.0 & AI COPILOT ----- */
+.atelier-right-dock {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  position: sticky;
+  top: 12px;
+}
+
+.atelier-preview-stage {
+  height: 220px;
+  border-radius: 16px;
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  border: 1px solid rgba(226, 238, 255, 0.18);
+  user-select: none;
+}
+
+.atelier-preview-stage.expanded {
+  height: 310px;
+}
+
+.atelier-preview-card {
+  width: 88%;
+  padding: 16px;
+  color: #f8fafc;
+  position: relative;
+  overflow: hidden;
+  will-change: transform;
+}
+
+.atelier-fidelity-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 9px;
+  border-radius: 10px;
+  background: rgba(2, 6, 23, 0.56);
+  border: 1px solid rgba(226, 238, 255, 0.1);
+  font-size: 0.68rem;
+  color: #cbd5e1;
+  margin-top: 8px;
+}
+
+/* ----- COMPARISON THEATRE (Section 10) ----- */
+.atelier-compare-stage {
+  position: relative;
+  height: 195px;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid rgba(226, 238, 255, 0.18);
+}
+
+.atelier-compare-split-pane {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  gap: 6px;
+  color: #f8fafc;
+}
+
+.atelier-compare-divider {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: #f8fafc;
+  z-index: 6;
+  pointer-events: none;
+}
+
+/* ----- 7-LEVEL HIERARCHY MATRIX (Section 11) ----- */
+.atelier-hierarchy-row {
+  display: grid;
+  grid-template-columns: 155px 110px 1fr 90px;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 10px;
+  border-radius: 11px;
+  border: 1px solid rgba(226, 238, 255, 0.1);
+  background: rgba(2, 6, 23, 0.36);
+  font-size: 0.74rem;
+}
+
+.atelier-hierarchy-row.source-winner {
+  border-color: rgba(56, 189, 248, 0.55);
+  background: rgba(14, 165, 233, 0.12);
+}
+
+@media (max-width: 720px) {
+  .atelier-hierarchy-row {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+/* ----- 12.4 BOTTOM EXPERIMENT DOCK ----- */
+.atelier-experiment-dock {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 11px 14px;
+  border-radius: 15px;
+  background: linear-gradient(180deg, rgba(15, 23, 42, 0.85), rgba(8, 12, 24, 0.92));
+  border: 1px solid rgba(226, 238, 255, 0.16);
+}
+
+.atelier-material-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+  max-height: 290px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.atelier-material-tile {
+  text-align: left;
+  padding: 9px 10px;
+  border-radius: 12px;
+  border: 1px solid rgba(226, 238, 255, 0.12);
+  background: rgba(2, 6, 23, 0.42);
+  color: #e2e8f0;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  transition: transform 150ms ease, border-color 150ms ease;
+}
+
+.atelier-material-tile:hover {
+  transform: translateY(-1px);
+  border-color: rgba(56, 189, 248, 0.5);
+}
+
+.atelier-material-tile.active {
+  border-color: #38bdf8;
+  background: rgba(14, 165, 233, 0.16);
+}

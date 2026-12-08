@@ -2,18 +2,13 @@
  * NOVA VISUAL ATELIER X — CORE INTELLIGENCE ENGINES
  * (USER + AI + ENGINES = COLLABORATIVE VISUAL DESIGN)
  *
- * Implements the 12 Atelier Intelligence Engines (Section 3):
+ * Implements all 12 Atelier Intelligence Engines (Section 3):
  *  1. Visual Intelligence Core       7. Preview Orchestration Engine
  *  2. Story Engine (20 Chapters)     8. Experiment & Comparison Engine
- *  3. Parameter Intelligence Engine  9. AI Copilot Engine (Structured Changesets + Human Approval)
+ *  3. Parameter Intelligence Engine  9. AI Copilot Engine (8 Modes + Structured Changesets)
  *  4. Parameter Dependency Engine   10. Profile & History Engine (Draft vs Applied Isolation)
  *  5. Constraint & Compatibility    11. Adaptive Capability Engine
  *  6. Parameter Impact Engine       12. Extension & Plugin Registry
- *
- * Architecture Rule:
- *  - Orchestrates configuration, validation, explanations, experiments & AI proposals.
- *  - NEVER duplicates rendering engines; commits approved changes cleanly to
- *    Nova Visual Engine X & Nova Wallpaper Engine through typed APIs.
  */
 
 /* ============================================================================
@@ -56,6 +51,30 @@ export type DependencyRelationKind =
   | 'hard-constraint'
   | 'performance-relationship';
 
+export type AtelierHierarchyScope =
+  | 'global'
+  | 'display'
+  | 'workspace'
+  | 'application'
+  | 'window'
+  | 'component'
+  | 'interaction_state';
+
+export const ATELIER_HIERARCHY_SCOPES: Array<{
+  id: AtelierHierarchyScope;
+  labelTr: string;
+  depth: number;
+  descTr: string;
+}> = [
+  { id: 'global', labelTr: 'Global Sistem', depth: 0, descTr: 'Tüm masaüstü için temel varsayılanlar' },
+  { id: 'display', labelTr: 'Ekran (Display)', depth: 1, descTr: 'Monitör bazlı duvar kağıdı, cam ve gamut' },
+  { id: 'workspace', labelTr: 'Çalışma Alanı', depth: 2, descTr: 'Sanal masaüstü ve görev bağlamı' },
+  { id: 'application', labelTr: 'Uygulama', depth: 3, descTr: 'Uygulama bazlı görsel profil' },
+  { id: 'window', labelTr: 'Pencere', depth: 4, descTr: 'Aktif / pasif pencere düzeyi' },
+  { id: 'component', labelTr: 'Bileşen (Component)', depth: 5, descTr: 'Dock, kart, kenar çubuğu, modal, bildirim' },
+  { id: 'interaction_state', labelTr: 'Etkileşim Durumu', depth: 6, descTr: 'Idle, Hover, Focus, Press, Drag anlık tepkileri' }
+];
+
 export interface ParameterDependencyLink {
   targetParamId: string;
   relation: DependencyRelationKind;
@@ -77,8 +96,27 @@ export interface AtelierParameterDefinition {
   id: string;
   name: string;
   nameTr: string;
-  category: 'wallpaper' | 'material' | 'optical' | 'lighting' | 'geometry' | 'depth' | 'motion' | 'rendering' | 'color' | 'performance' | 'accessibility';
-  engine: 'WallpaperEngine' | 'MaterialEngine' | 'OpticalEngine' | 'LightingEngine' | 'MotionEngine' | 'RenderEngine' | 'AccessibilityEngine' | 'ExtensionPlugin';
+  category:
+    | 'wallpaper'
+    | 'material'
+    | 'optical'
+    | 'lighting'
+    | 'geometry'
+    | 'depth'
+    | 'motion'
+    | 'rendering'
+    | 'color'
+    | 'performance'
+    | 'accessibility';
+  engine:
+    | 'WallpaperEngine'
+    | 'MaterialEngine'
+    | 'OpticalEngine'
+    | 'LightingEngine'
+    | 'MotionEngine'
+    | 'RenderEngine'
+    | 'AccessibilityEngine'
+    | 'ExtensionPlugin';
   type: AtelierParameterType;
   defaultValue: number;
   min: number;
@@ -91,7 +129,7 @@ export interface AtelierParameterDefinition {
   displayPrecision: number;
   unit: string;
   mapping: 'linear' | 'logarithmic';
-  scopes: Array<'global' | 'display' | 'workspace' | 'application' | 'window' | 'component' | 'interaction_state'>;
+  scopes: AtelierHierarchyScope[];
   dependencies: ParameterDependencyLink[];
   animatable: boolean;
   comparisonSupported: boolean;
@@ -104,6 +142,7 @@ export interface AtelierParameterDefinition {
 export type AtelierConfigValues = Record<string, number>;
 
 export const BUILTIN_ATELIER_PARAMETERS: AtelierParameterDefinition[] = [
+  /* ----- OPTICAL LABORATORY ----- */
   {
     id: 'glass.material.ior',
     name: 'Refraction Index (IOR)',
@@ -163,7 +202,8 @@ export const BUILTIN_ATELIER_PARAMETERS: AtelierParameterDefinition[] = [
     scopes: ['global', 'display', 'component', 'interaction_state'],
     dependencies: [
       { targetParamId: 'glass.material.ior', relation: 'direct-dependency', noteTr: 'IOR > 1.0 olduğunda aktifleşir' },
-      { targetParamId: 'glass.material.thickness', relation: 'indirect-influence', noteTr: 'Fiziksel kalınlık ile çarpılarak kenar kırılımı üretir' }
+      { targetParamId: 'glass.material.thickness', relation: 'indirect-influence', noteTr: 'Fiziksel kalınlık ile çarpılarak kenar kırılımı üretir' },
+      { targetParamId: 'glass.material.transmission', relation: 'optional-interaction', noteTr: 'Yüksek transmission ile kırılım netliği artar' }
     ],
     animatable: true,
     comparisonSupported: true,
@@ -171,14 +211,165 @@ export const BUILTIN_ATELIER_PARAMETERS: AtelierParameterDefinition[] = [
     keywords: ['refraction', 'kırılım', 'distortion', 'bozulma', 'lens', 'mercek', 'backdrop'],
     explanation: {
       whatIsItTr: 'Cam yüzeyine uygulanan ekran-uzayı arka plan kırılım etkisinin genlik çarpanı.',
-      whatItControlsTr: 'Duvar kağıdının cam arkasında ne kadar optik olarak büküleceğini yönetir.',
+      whatItControlsTr: 'Z=0 duvar kağıdının cam arkasında ne kadar optik olarak büküleceğini yönetir.',
       increaseEffectTr: 'Arka plan bükülmesi ve kenar eğriliği daha belirgin hale gelir.',
       decreaseEffectTr: 'Duvar kağıdı cam arkasında daha düz ve bozulmasız görünür.',
       affectedSystems: ['Optical Engine', 'Backdrop Sampling', 'Glass Renderer'],
-      outputDeltaTr: '0.10 artış özellikle yüksek kontrastlı duvar kağıdı kenarlarında anında seçilir.',
+      outputDeltaTr: '0.10 artış yüksek kontrastlı duvar kağıdı kenarlarında anında seçilir.',
       performanceImpactTr: 'Örnekleme sayısına bağlı orta düzey GPU shader maliyeti.'
     }
   },
+  {
+    id: 'glass.blur.radius',
+    name: 'Backdrop Blur Radius',
+    nameTr: 'Arka Plan Bulanıklık Yarıçapı (Dual Kawase)',
+    category: 'optical',
+    engine: 'OpticalEngine',
+    type: 'physical_unit',
+    defaultValue: 20,
+    min: 0,
+    max: 64,
+    recommendedMin: 6,
+    recommendedMax: 32,
+    standardStep: 2,
+    fineStep: 0.5,
+    ultraStep: 0.1,
+    displayPrecision: 1,
+    unit: 'px',
+    mapping: 'linear',
+    scopes: ['global', 'display', 'application', 'window', 'component', 'interaction_state'],
+    dependencies: [
+      { targetParamId: 'glass.material.opacity', relation: 'indirect-influence', noteTr: 'Düşük bulanıklıkta okunabilirlik için opaklık önem kazanır' },
+      { targetParamId: 'render.scale', relation: 'performance-relationship', noteTr: 'Yüksek çözünürlükte geniş blur VRAM ve pass süresini artırır' },
+      { targetParamId: 'a11y.max_blur', relation: 'hard-constraint', noteTr: 'Erişilebilirlik üst sınırı ile sınırlanabilir' }
+    ],
+    animatable: true,
+    comparisonSupported: true,
+    performanceSensitive: true,
+    keywords: ['blur', 'bulanık', 'bulanıklık', 'kawase', 'net', 'berrak', 'less blurry', 'detail', 'detay'],
+    explanation: {
+      whatIsItTr: 'Liquid Glass bileşenlerinin Z=0 duvar kağıdını örneklerken uyguladığı bölgesel bulanıklık yarıçapı.',
+      whatItControlsTr: 'Cam arkasındaki duvar kağıdı detayının ne kadar yumuşatılacağını kontrol eder.',
+      increaseEffectTr: 'Arka plan daha fazla yumuşar, metin okunabilirliği artar ancak duvar kağıdı detayı azalır.',
+      decreaseEffectTr: 'Duvar kağıdı daha net ve keskin görünür, GPU blur geçiş maliyeti düşer.',
+      affectedSystems: ['Optical Engine', 'Dual Kawase Blur Pass', 'Smart Compositor'],
+      outputDeltaTr: '20px -> 10px değişimi duvar kağıdı dokusunu hemen ortaya çıkarır.',
+      performanceImpactTr: 'Geniş yarıçaplar (>36px) çoklu Dual Kawase geçişi gerektirir.'
+    }
+  },
+  {
+    id: 'glass.optical.reflection.intensity',
+    name: 'Reflection Intensity',
+    nameTr: 'Yansıma Yoğunluğu',
+    category: 'optical',
+    engine: 'OpticalEngine',
+    type: 'normalized_float',
+    defaultValue: 0.55,
+    min: 0.0,
+    max: 1.0,
+    recommendedMin: 0.2,
+    recommendedMax: 0.8,
+    standardStep: 0.02,
+    fineStep: 0.005,
+    ultraStep: 0.001,
+    displayPrecision: 3,
+    unit: 'norm',
+    mapping: 'linear',
+    scopes: ['global', 'component', 'interaction_state'],
+    dependencies: [
+      { targetParamId: 'glass.material.roughness', relation: 'direct-dependency', noteTr: 'Düşük roughness ile keskin ayna benzeri yansıma verir' },
+      { targetParamId: 'lighting.ibl_intensity', relation: 'indirect-influence', noteTr: 'IBL ortam haritası şiddetine bağlıdır' }
+    ],
+    animatable: true,
+    comparisonSupported: true,
+    performanceSensitive: true,
+    keywords: ['reflection', 'yansıma', 'reflective', 'ayna', 'specular', 'environment', 'ortam'],
+    explanation: {
+      whatIsItTr: 'Ortam haritası ve SSR kaynaklı yüzey yansımalarının yoğunluk çarpanı.',
+      whatItControlsTr: 'Cam yüzeyindeki ortam ve ışık yansımalarının parlaklığını ayarlar.',
+      increaseEffectTr: 'Cam yüzeyi daha yansıtıcı, parlak ve lüks bir görünüme geçer.',
+      decreaseEffectTr: 'Yansımalar sakinleşir, mat ve odak dostu bir yüzey elde edilir.',
+      affectedSystems: ['Reflection Engine', 'Lighting Engine', 'Render Graph'],
+      outputDeltaTr: '0.10 artış üst kenar ve ışık açısı boyunca hemen görünür.',
+      performanceImpactTr: '0.000 yapıldığında Reflection Pass Render Graph tarafından otomatik atlanır.'
+    }
+  },
+  {
+    id: 'glass.optical.fresnel.power',
+    name: 'Fresnel Edge Intensity',
+    nameTr: 'Fresnel Kenar Yansıması',
+    category: 'optical',
+    engine: 'OpticalEngine',
+    type: 'normalized_float',
+    defaultValue: 0.58,
+    min: 0.0,
+    max: 1.0,
+    recommendedMin: 0.2,
+    recommendedMax: 0.85,
+    standardStep: 0.02,
+    fineStep: 0.005,
+    ultraStep: 0.001,
+    displayPrecision: 3,
+    unit: 'norm',
+    mapping: 'linear',
+    scopes: ['global', 'component', 'interaction_state'],
+    dependencies: [
+      { targetParamId: 'glass.material.ior', relation: 'direct-dependency', noteTr: 'Schlick F0 denklemine doğrudan bağlıdır' },
+      { targetParamId: 'glass.edge.width', relation: 'indirect-influence', noteTr: 'Kenar kalınlığıyla birlikte optik kenar hattını oluşturur' }
+    ],
+    animatable: true,
+    comparisonSupported: true,
+    performanceSensitive: false,
+    keywords: ['fresnel', 'kenar', 'edge', 'edge reflections', 'kenar yansıması', 'rim', 'border'],
+    explanation: {
+      whatIsItTr: 'Bakış açısı yüzeye teğet yaklaştıkça güçlenen fiziksel Schlick Fresnel kenar yansıması.',
+      whatItControlsTr: 'Pencere ve kart kenarlarındaki keskin, glowsuz optik ışık hattını yönetir.',
+      increaseEffectTr: 'Kenar hatları ve pahlı optik sınırlar daha belirgin parlar.',
+      decreaseEffectTr: 'Kenar geçişleri yumuşar ve sadeleşir.',
+      affectedSystems: ['Fresnel Engine', 'Optical Engine', 'Edge Architecture'],
+      outputDeltaTr: 'Özellikle Obsidian gibi koyu yüzeylerde kenar okunabilirliğini keskinleştirir.',
+      performanceImpactTr: 'Çok düşük — analitik Schlick hesabı.'
+    }
+  },
+  {
+    id: 'glass.optical.dispersion',
+    name: 'Spectral Dispersion',
+    nameTr: 'Spektral Renk Ayrışması (Dispersion)',
+    category: 'optical',
+    engine: 'OpticalEngine',
+    type: 'normalized_float',
+    defaultValue: 0.18,
+    min: 0.0,
+    max: 1.0,
+    recommendedMin: 0.0,
+    recommendedMax: 0.55,
+    standardStep: 0.02,
+    fineStep: 0.005,
+    ultraStep: 0.001,
+    displayPrecision: 3,
+    unit: 'norm',
+    mapping: 'linear',
+    scopes: ['global', 'component', 'interaction_state'],
+    dependencies: [
+      { targetParamId: 'glass.material.ior', relation: 'direct-dependency', noteTr: 'RGB dalga boyu sapması IOR farkına göre büyür' },
+      { targetParamId: 'glass.blur.radius', relation: 'performance-relationship', noteTr: 'Yüksek blur ile birlikte 3-kanallı örnekleme maliyetini artırır' }
+    ],
+    animatable: true,
+    comparisonSupported: true,
+    performanceSensitive: true,
+    keywords: ['dispersion', 'prizma', 'prism', 'spectral', 'spektral', 'rainbow', 'chromatic'],
+    explanation: {
+      whatIsItTr: 'Kırmızı, yeşil ve mavi dalga boylarının cam kenarında farklı açılarla kırılması.',
+      whatItControlsTr: 'Prizmatik kenar renk ayrışmasının yoğunluğunu belirler.',
+      increaseEffectTr: 'Kenarlarda prizmatik ve spektral renk ayrışması artar.',
+      decreaseEffectTr: 'Saf renksiz nötr optik kırılım elde edilir.',
+      affectedSystems: ['Dispersion Engine', 'Spectral Engine', 'Optical Engine'],
+      outputDeltaTr: 'Hover veya vurgu yüzeylerinde ince spektral imza verir.',
+      performanceImpactTr: '3-kanal örnekleme nedeniyle orta maliyetli; 0’da ek örnekleme atlanır.'
+    }
+  },
+
+  /* ----- MATERIAL ATELIER ----- */
   {
     id: 'glass.material.roughness',
     name: 'Surface Roughness',
@@ -217,43 +408,6 @@ export const BUILTIN_ATELIER_PARAMETERS: AtelierParameterDefinition[] = [
     }
   },
   {
-    id: 'glass.blur.radius',
-    name: 'Backdrop Blur Radius',
-    nameTr: 'Arka Plan Bulanıklık Yarıçapı (Dual Kawase)',
-    category: 'optical',
-    engine: 'OpticalEngine',
-    type: 'physical_unit',
-    defaultValue: 20,
-    min: 0,
-    max: 64,
-    recommendedMin: 6,
-    recommendedMax: 32,
-    standardStep: 2,
-    fineStep: 0.5,
-    ultraStep: 0.1,
-    displayPrecision: 1,
-    unit: 'px',
-    mapping: 'linear',
-    scopes: ['global', 'display', 'application', 'window', 'component', 'interaction_state'],
-    dependencies: [
-      { targetParamId: 'glass.material.opacity', relation: 'indirect-influence', noteTr: 'Düşük bulanıklıkta okunabilirlik için opaklık önem kazanır' },
-      { targetParamId: 'render.scale', relation: 'performance-relationship', noteTr: 'Yüksek çözünürlükte geniş blur VRAM ve pass süresini artırır' }
-    ],
-    animatable: true,
-    comparisonSupported: true,
-    performanceSensitive: true,
-    keywords: ['blur', 'bulanık', 'bulanıklık', 'kawase', 'net', 'berrak', 'less blurry', 'detail', 'detay'],
-    explanation: {
-      whatIsItTr: 'Liquid Glass bileşenlerinin Z=0 duvar kağıdını örneklerken uyguladığı bölgesel bulanıklık yarıçapı.',
-      whatItControlsTr: 'Cam arkasındaki duvar kağıdı detayının ne kadar yumuşatılacağını kontrol eder.',
-      increaseEffectTr: 'Arka plan daha fazla yumuşar, metin okunabilirliği artar ancak duvar kağıdı detayı azalır.',
-      decreaseEffectTr: 'Duvar kağıdı daha net ve keskin görünür, GPU blur geçiş maliyeti düşer.',
-      affectedSystems: ['Optical Engine', 'Dual Kawase Blur Pass', 'Smart Compositor'],
-      outputDeltaTr: '20px -> 10px değişimi duvar kağıdı dokusunu hemen ortaya çıkarır.',
-      performanceImpactTr: 'Geniş yarıçaplar (>36px) çoklu Dual Kawase geçişi gerektirir.'
-    }
-  },
-  {
     id: 'glass.material.opacity',
     name: 'Material Opacity',
     nameTr: 'Materyal Opaklığı',
@@ -274,7 +428,7 @@ export const BUILTIN_ATELIER_PARAMETERS: AtelierParameterDefinition[] = [
     scopes: ['global', 'component', 'interaction_state'],
     dependencies: [
       { targetParamId: 'glass.material.transmission', relation: 'optional-interaction', noteTr: 'Transmission ve Thickness değerlerinden fiziksel olarak ayrıdır' },
-      { targetParamId: 'accessibility.min_contrast', relation: 'hard-constraint', noteTr: 'Çok düşük opaklık metin okunabilirliğini zayıflatabilir' }
+      { targetParamId: 'a11y.min_contrast', relation: 'hard-constraint', noteTr: 'Çok düşük opaklık metin okunabilirliğini zayıflatabilir' }
     ],
     animatable: true,
     comparisonSupported: true,
@@ -327,6 +481,44 @@ export const BUILTIN_ATELIER_PARAMETERS: AtelierParameterDefinition[] = [
     }
   },
   {
+    id: 'glass.material.metalness',
+    name: 'Metallic Coating',
+    nameTr: 'Metalik Kaplama (Metalness)',
+    category: 'material',
+    engine: 'MaterialEngine',
+    type: 'normalized_float',
+    defaultValue: 0.08,
+    min: 0.0,
+    max: 1.0,
+    recommendedMin: 0.0,
+    recommendedMax: 0.45,
+    standardStep: 0.02,
+    fineStep: 0.005,
+    ultraStep: 0.001,
+    displayPrecision: 3,
+    unit: 'norm',
+    mapping: 'linear',
+    scopes: ['global', 'component'],
+    dependencies: [
+      { targetParamId: 'glass.optical.reflection.intensity', relation: 'direct-dependency', noteTr: 'Metalik yüzeylerde speküler yansıma renklendirilir' }
+    ],
+    animatable: true,
+    comparisonSupported: true,
+    performanceSensitive: false,
+    keywords: ['metal', 'metalness', 'titanyum', 'krom', 'liquid chrome', 'kaplama'],
+    explanation: {
+      whatIsItTr: 'Dielektrik cam ile metalik sıvı/titanyum kaplama arasındaki fiziksel geçiş faktörü.',
+      whatItControlsTr: 'Yüzey yansımasının metalik speküler tonlamasını yönetir.',
+      increaseEffectTr: 'Sıvı krom, titanyum ve anodize alüminyum karakteri güçlenir.',
+      decreaseEffectTr: 'Saf dielektrik optik cam karakteri korunur.',
+      affectedSystems: ['Material Engine', 'GGX BRDF'],
+      outputDeltaTr: '0.20 üzeri metalik hibrit yüzey hissini belirginleştirir.',
+      performanceImpactTr: 'Ek GPU maliyeti yoktur.'
+    }
+  },
+
+  /* ----- ARCHITECTURE & GEOMETRY ----- */
+  {
     id: 'glass.material.thickness',
     name: 'Physical Thickness',
     nameTr: 'Fiziksel Cam Kalınlığı (Thickness)',
@@ -364,113 +556,189 @@ export const BUILTIN_ATELIER_PARAMETERS: AtelierParameterDefinition[] = [
     }
   },
   {
-    id: 'glass.optical.reflection.intensity',
-    name: 'Reflection Intensity',
-    nameTr: 'Yansıma Yoğunluğu',
-    category: 'optical',
-    engine: 'OpticalEngine',
-    type: 'normalized_float',
-    defaultValue: 0.55,
-    min: 0.0,
-    max: 1.0,
-    recommendedMin: 0.2,
-    recommendedMax: 0.8,
-    standardStep: 0.02,
-    fineStep: 0.005,
-    ultraStep: 0.001,
-    displayPrecision: 3,
-    unit: 'norm',
+    id: 'glass.geometry.corner_radius',
+    name: 'Corner Radius',
+    nameTr: 'Köşe Yarıçapı (Corner Radius)',
+    category: 'geometry',
+    engine: 'MaterialEngine',
+    type: 'physical_unit',
+    defaultValue: 18,
+    min: 0,
+    max: 42,
+    recommendedMin: 10,
+    recommendedMax: 28,
+    standardStep: 2,
+    fineStep: 0.5,
+    ultraStep: 0.1,
+    displayPrecision: 1,
+    unit: 'px',
     mapping: 'linear',
-    scopes: ['global', 'component', 'interaction_state'],
+    scopes: ['global', 'window', 'component'],
     dependencies: [
-      { targetParamId: 'glass.material.roughness', relation: 'direct-dependency', noteTr: 'Düşük roughness ile keskin ayna benzeri yansıma verir' }
-    ],
-    animatable: true,
-    comparisonSupported: true,
-    performanceSensitive: true,
-    keywords: ['reflection', 'yansıma', 'reflective', 'ayna', 'specular', 'environment', 'ortam'],
-    explanation: {
-      whatIsItTr: 'Ortam haritası ve SSR kaynaklı yüzey yansımalarının yoğunluk çarpanı.',
-      whatItControlsTr: 'Cam yüzeyindeki ortam ve ışık yansımalarının parlaklığını ayarlar.',
-      increaseEffectTr: 'Cam yüzeyi daha yansıtıcı, parlak ve lüks bir görünüme geçer.',
-      decreaseEffectTr: 'Yansımalar sakinleşir, mat ve odak dostu bir yüzey elde edilir.',
-      affectedSystems: ['Reflection Engine', 'Lighting Engine', 'Render Graph'],
-      outputDeltaTr: '0.10 artış üst kenar ve ışık açısı boyunca hemen görünür.',
-      performanceImpactTr: '0.000 yapıldığında Reflection Pass Render Graph tarafından otomatik atlanır.'
-    }
-  },
-  {
-    id: 'glass.optical.fresnel.power',
-    name: 'Fresnel Edge Intensity',
-    nameTr: 'Fresnel Kenar Yansıması',
-    category: 'optical',
-    engine: 'OpticalEngine',
-    type: 'normalized_float',
-    defaultValue: 0.58,
-    min: 0.0,
-    max: 1.0,
-    recommendedMin: 0.2,
-    recommendedMax: 0.85,
-    standardStep: 0.02,
-    fineStep: 0.005,
-    ultraStep: 0.001,
-    displayPrecision: 3,
-    unit: 'norm',
-    mapping: 'linear',
-    scopes: ['global', 'component', 'interaction_state'],
-    dependencies: [
-      { targetParamId: 'glass.material.ior', relation: 'direct-dependency', noteTr: 'Schlick F0 denklemine doğrudan bağlıdır' }
+      { targetParamId: 'glass.edge.width', relation: 'optional-interaction', noteTr: 'Yuvarlatılmış köşelerde keskin kenar çizgisini yumuşatır' }
     ],
     animatable: true,
     comparisonSupported: true,
     performanceSensitive: false,
-    keywords: ['fresnel', 'kenar', 'edge', 'edge reflections', 'kenar yansıması', 'rim', 'border'],
+    keywords: ['radius', 'köşe', 'yuvarlak', 'corner', 'geometri', 'geometry', 'shape'],
     explanation: {
-      whatIsItTr: 'Bakış açısı yüzeye teğet yaklaştıkça güçlenen fiziksel Schlick Fresnel kenar yansıması.',
-      whatItControlsTr: 'Pencere ve kart kenarlarındaki keskin, glowsuz optik ışık hattını yönetir.',
-      increaseEffectTr: 'Kenar hatları ve pahlı optik sınırlar daha belirgin parlar.',
-      decreaseEffectTr: 'Kenar geçişleri yumuşar ve sadeleşir.',
-      affectedSystems: ['Fresnel Engine', 'Optical Engine', 'Edge Architecture'],
-      outputDeltaTr: 'Özellikle Obsidian gibi koyu yüzeylerde kenar okunabilirliğini keskinleştirir.',
-      performanceImpactTr: 'Çok düşük — analitik Schlick hesabı.'
+      whatIsItTr: 'Cam pencereler, kartlar ve bileşenlerin köşe kavis yarıçapı.',
+      whatItControlsTr: 'Keskin mimari köşeler ile akışkan organik kapsül formu arasındaki dengeyi belirler.',
+      increaseEffectTr: 'Bileşenler daha akışkan, yumuşak ve modern görünür.',
+      decreaseEffectTr: 'Daha keskin, teknik ve endüstriyel pencere geometrisi elde edilir.',
+      affectedSystems: ['Geometry Engine', 'Component Architecture'],
+      outputDeltaTr: 'Tüm cam kart ve pencere profillerinde anında görülür.',
+      performanceImpactTr: 'Yok (CSS / SDF uniform).'
     }
   },
   {
-    id: 'glass.optical.dispersion',
-    name: 'Spectral Dispersion',
-    nameTr: 'Spektral Renk Ayrışması (Dispersion)',
-    category: 'optical',
+    id: 'glass.edge.width',
+    name: 'Specular Edge Thickness',
+    nameTr: 'Optik Kenar Kalınlığı (Edge Specular)',
+    category: 'geometry',
     engine: 'OpticalEngine',
-    type: 'normalized_float',
-    defaultValue: 0.18,
-    min: 0.0,
-    max: 1.0,
-    recommendedMin: 0.0,
-    recommendedMax: 0.55,
-    standardStep: 0.02,
-    fineStep: 0.005,
-    ultraStep: 0.001,
-    displayPrecision: 3,
-    unit: 'norm',
+    type: 'physical_unit',
+    defaultValue: 1.0,
+    min: 0.5,
+    max: 3.5,
+    recommendedMin: 0.8,
+    recommendedMax: 1.8,
+    standardStep: 0.25,
+    fineStep: 0.05,
+    ultraStep: 0.01,
+    displayPrecision: 2,
+    unit: 'px',
     mapping: 'linear',
-    scopes: ['global', 'component', 'interaction_state'],
+    scopes: ['global', 'component'],
     dependencies: [
-      { targetParamId: 'glass.material.ior', relation: 'direct-dependency', noteTr: 'RGB dalga boyu sapması IOR farkına göre büyür' }
+      { targetParamId: 'glass.optical.fresnel.power', relation: 'direct-dependency', noteTr: 'Kenar ışık hattının parlaklığı Fresnel ile belirlenir' }
     ],
     animatable: true,
     comparisonSupported: true,
-    performanceSensitive: true,
-    keywords: ['dispersion', 'prizma', 'prism', 'spectral', 'spektral', 'rainbow', 'chromatic'],
+    performanceSensitive: false,
+    keywords: ['edge', 'kenar', 'border', 'çerçeve', 'kalınlık', 'bevel', 'pah'],
     explanation: {
-      whatIsItTr: 'Kırmızı, yeşil ve mavi dalga boylarının cam kenarında farklı açılarla kırılması.',
-      whatItControlsTr: 'Prizmatik kenar renk ayrışmasının yoğunluğunu belirler.',
-      increaseEffectTr: 'Kenarlarda prizmatik ve spektral renk ayrışması artar.',
-      decreaseEffectTr: 'Saf renksiz nötr optik kırılım elde edilir.',
-      affectedSystems: ['Dispersion Engine', 'Spectral Engine', 'Optical Engine'],
-      outputDeltaTr: 'Hover veya vurgu yüzeylerinde ince spektral imza verir.',
-      performanceImpactTr: '3-kanal örnekleme nedeniyle orta maliyetli; 0’da ek örnekleme atlanır.'
+      whatIsItTr: 'Cam kenarındaki pahlı (bevel) optik çerçeve kalınlığı.',
+      whatItControlsTr: 'Bileşen sınırlarının Z=0 arka plandan ayrılma netliğini ayarlar.',
+      increaseEffectTr: 'Kenar pah hattı daha dolgun ve belirgin görünür.',
+      decreaseEffectTr: 'Ultra ince hairline optik sınır elde edilir.',
+      affectedSystems: ['Geometry Engine', 'Fresnel Engine'],
+      outputDeltaTr: '0.5px fark bile yüksek DPI ekranlarda netçe seçilir.',
+      performanceImpactTr: 'Yok.'
     }
   },
+
+  /* ----- LIGHTING STUDIO ----- */
+  {
+    id: 'lighting.direction_deg',
+    name: 'Key Light Azimuth',
+    nameTr: 'Ana Işık Açısı (Azimuth)',
+    category: 'lighting',
+    engine: 'LightingEngine',
+    type: 'angle',
+    defaultValue: 135,
+    min: 0,
+    max: 360,
+    recommendedMin: 95,
+    recommendedMax: 175,
+    standardStep: 5,
+    fineStep: 1,
+    ultraStep: 0.25,
+    displayPrecision: 2,
+    unit: '°',
+    mapping: 'linear',
+    scopes: ['global', 'display'],
+    dependencies: [
+      { targetParamId: 'glass.optical.reflection.intensity', relation: 'indirect-influence', noteTr: 'Yansıma ve üst kenar speküler vurgusunun yönünü çevirir' }
+    ],
+    animatable: true,
+    comparisonSupported: true,
+    performanceSensitive: false,
+    keywords: ['light', 'ışık', 'açı', 'angle', 'azimuth', 'direction', 'yön', 'lighting'],
+    explanation: {
+      whatIsItTr: 'Sahnedeki yönlü ana ışık kaynağının derece cinsinden açısı.',
+      whatItControlsTr: 'Cam pahındaki speküler parlama ve gölge yönelimini belirler.',
+      increaseEffectTr: 'Işık vektörü saat yönünde döner.',
+      decreaseEffectTr: 'Işık vektörü saat yönünün tersine döner.',
+      affectedSystems: ['Lighting Engine', 'GGX Specular', 'Shadow Engine'],
+      outputDeltaTr: 'Tüm cam kenar parlamaları ve yönlü gölgeler eşzamanlı döner.',
+      performanceImpactTr: 'Yok — tek yönlü ışık vektörü uniformu.'
+    }
+  },
+  {
+    id: 'lighting.kelvin',
+    name: 'Light Color Temperature',
+    nameTr: 'Işık Renk Sıcaklığı (Kelvin)',
+    category: 'lighting',
+    engine: 'LightingEngine',
+    type: 'physical_unit',
+    defaultValue: 6200,
+    min: 2700,
+    max: 10000,
+    recommendedMin: 4800,
+    recommendedMax: 7500,
+    standardStep: 100,
+    fineStep: 25,
+    ultraStep: 5,
+    displayPrecision: 0,
+    unit: 'K',
+    mapping: 'linear',
+    scopes: ['global', 'display'],
+    dependencies: [
+      { targetParamId: 'lighting.ibl_intensity', relation: 'indirect-influence', noteTr: 'IBL ortam yansımalarının sıcak/soğuk tonunu etkiler' }
+    ],
+    animatable: true,
+    comparisonSupported: true,
+    performanceSensitive: false,
+    keywords: ['kelvin', 'sıcaklık', 'temperature', 'warm', 'cool', 'soğuk', 'sıcak', 'ışık'],
+    explanation: {
+      whatIsItTr: 'Sahne aydınlatmasının siyah-cisim renk sıcaklığı (2700K sıcak amber — 10000K soğuk mavi).',
+      whatItControlsTr: 'Cam kenar speküler vurgularının ve IBL yansımalarının ton sıcaklığını yönetir.',
+      increaseEffectTr: 'Daha soğuk, berrak ve teknik safir/gün ışığı tonu verir.',
+      decreaseEffectTr: 'Daha sıcak, sinematik stüdyo/amber ışık atmosferi yaratır.',
+      affectedSystems: ['Lighting Engine', 'Color Management'],
+      outputDeltaTr: '500K değişim cam yansıma sıcaklığında hemen hissedilir.',
+      performanceImpactTr: 'Yok.'
+    }
+  },
+  {
+    id: 'lighting.ibl_intensity',
+    name: 'IBL Environment Intensity',
+    nameTr: 'IBL Ortam Aydınlatma Şiddeti',
+    category: 'lighting',
+    engine: 'LightingEngine',
+    type: 'normalized_float',
+    defaultValue: 0.72,
+    min: 0.0,
+    max: 1.5,
+    recommendedMin: 0.35,
+    recommendedMax: 1.05,
+    standardStep: 0.05,
+    fineStep: 0.01,
+    ultraStep: 0.002,
+    displayPrecision: 3,
+    unit: 'EV',
+    mapping: 'linear',
+    scopes: ['global', 'display'],
+    dependencies: [
+      { targetParamId: 'glass.optical.reflection.intensity', relation: 'direct-dependency', noteTr: 'Ortam yansımalarının toplam enerjisini belirler' }
+    ],
+    animatable: true,
+    comparisonSupported: true,
+    performanceSensitive: false,
+    keywords: ['ibl', 'environment', 'ortam', 'ambient', 'aydınlatma', 'lighting', 'probe'],
+    explanation: {
+      whatIsItTr: 'Image-Based Lighting (IBL) ve yansıma problarının cam yüzeyine aktardığı ortam enerjisi.',
+      whatItControlsTr: 'Camın çevresel sahne ışığına ne kadar canlı tepki vereceğini yönetir.',
+      increaseEffectTr: 'Yüzeyler daha aydınlık ve optik kontrastlı tepki verir.',
+      decreaseEffectTr: 'Daha sakin, düşük anahtarlı Obsidian stüdyo aydınlatması oluşur.',
+      affectedSystems: ['Lighting Engine', 'Reflection Probes'],
+      outputDeltaTr: 'Koyu sahnelerde 0.20 artış yüzey okunabilirliğini belirginleştirir.',
+      performanceImpactTr: 'Çok düşük — önceden filtrelenmiş ortam haritası çarpanı.'
+    }
+  },
+
+  /* ----- DEPTH & SPACE ----- */
   {
     id: 'glass.depth.elevation',
     name: 'Spatial Elevation (Z-Depth)',
@@ -491,14 +759,15 @@ export const BUILTIN_ATELIER_PARAMETERS: AtelierParameterDefinition[] = [
     mapping: 'linear',
     scopes: ['global', 'window', 'component'],
     dependencies: [
-      { targetParamId: 'glass.material.thickness', relation: 'indirect-influence', noteTr: 'Yüksek elevation ile temas gölgesi ve derinlik artar' }
+      { targetParamId: 'glass.material.thickness', relation: 'indirect-influence', noteTr: 'Yükseklik ve pah derinliği ile birlikte hacim hissi oluşturur' },
+      { targetParamId: 'glass.depth.parallax', relation: 'optional-interaction', noteTr: 'Yüksek elevation paralaks derinlik kaymasını güçlendirir' }
     ],
     animatable: true,
     comparisonSupported: true,
     performanceSensitive: false,
     keywords: ['depth', 'derinlik', 'elevation', 'yükseklik', 'z-depth', 'shadow', 'gölge', 'spatial'],
     explanation: {
-      whatIsItTr: 'Cam bileşenin Z=0 duvar kağıdı üzerindeki fiziksel yükseklik ve gölge mesafesi.',
+      whatIsItTr: 'Cam bileşenin Z=0 duvar kağıdı üzerindeki fiziksel yükseklik ve temas gölgesi mesafesi.',
       whatItControlsTr: 'Katman ayrımını, temas gölgesi yumuşaklığını ve derinlik hiyerarşisini belirler.',
       increaseEffectTr: 'Bileşen arka plandan daha yüksekte havada süzülüyormuş gibi görünür.',
       decreaseEffectTr: 'Yüzey duvar kağıdına yakın, düz ve minimal oturur.',
@@ -507,6 +776,44 @@ export const BUILTIN_ATELIER_PARAMETERS: AtelierParameterDefinition[] = [
       performanceImpactTr: 'İhmal edilebilir.'
     }
   },
+  {
+    id: 'glass.depth.parallax',
+    name: 'Spatial Parallax Strength',
+    nameTr: 'Uzamsal Paralaks Şiddeti',
+    category: 'depth',
+    engine: 'MotionEngine',
+    type: 'normalized_float',
+    defaultValue: 0.25,
+    min: 0.0,
+    max: 1.0,
+    recommendedMin: 0.0,
+    recommendedMax: 0.45,
+    standardStep: 0.05,
+    fineStep: 0.01,
+    ultraStep: 0.002,
+    displayPrecision: 3,
+    unit: 'norm',
+    mapping: 'linear',
+    scopes: ['global', 'window', 'component'],
+    dependencies: [
+      { targetParamId: 'glass.depth.elevation', relation: 'direct-dependency', noteTr: 'Z-yüksekliği sıfırken paralaks kayması oluşmaz' }
+    ],
+    animatable: true,
+    comparisonSupported: true,
+    performanceSensitive: false,
+    keywords: ['parallax', 'paralaks', 'derinlik', 'depth', 'mouse', 'fare', 'tilt'],
+    explanation: {
+      whatIsItTr: 'İşaretçi hareketine göre Z-katmanları arasında oluşturulan kontrollü derinlik kayması.',
+      whatItControlsTr: 'Ön plan cam yüzeyleri ile Z=0 duvar kağıdı arasındaki uzamsal derinlik algısını ayarlar.',
+      increaseEffectTr: 'Katmanlar arası 3B derinlik hissi güçlenir.',
+      decreaseEffectTr: 'Sabit, hareketsiz ve baş dönmesi yapmayan düzlem korunur (Reduced Motion 0’lar).',
+      affectedSystems: ['Depth Engine', 'Interaction Engine', 'Accessibility Engine'],
+      outputDeltaTr: 'Fare hareketiyle cam önizlemesinde anlık derinlik paralaksı görülür.',
+      performanceImpactTr: 'Çok düşük (GPU transform katmanı).'
+    }
+  },
+
+  /* ----- MOTION CHOREOGRAPHY ----- */
   {
     id: 'motion.spring.stiffness',
     name: 'Spring Stiffness',
@@ -527,7 +834,8 @@ export const BUILTIN_ATELIER_PARAMETERS: AtelierParameterDefinition[] = [
     mapping: 'logarithmic',
     scopes: ['global', 'component', 'interaction_state'],
     dependencies: [
-      { targetParamId: 'motion.spring.damping', relation: 'direct-dependency', noteTr: 'Sönümleme oranı ile birlikte salınım (overshoot) karakterini belirler' }
+      { targetParamId: 'motion.spring.damping', relation: 'direct-dependency', noteTr: 'Sönümleme oranı ile birlikte salınım (overshoot) karakterini belirler' },
+      { targetParamId: 'motion.duration_scale', relation: 'indirect-influence', noteTr: 'Genel hız çarpanıyla ölçeklenir' }
     ],
     animatable: false,
     comparisonSupported: true,
@@ -576,9 +884,47 @@ export const BUILTIN_ATELIER_PARAMETERS: AtelierParameterDefinition[] = [
       decreaseEffectTr: 'Daha canlı, elastik ve yaylanan bir hareket karakteri oluşur.',
       affectedSystems: ['Motion Engine', 'Physics Solver'],
       outputDeltaTr: 'Stiffness ile birlikte kritik sönümleme oranını belirler.',
-      performanceImpactTr: 'Yok.'
+      performanceImpactTr: 'Ek maliyet yok.'
     }
   },
+  {
+    id: 'motion.duration_scale',
+    name: 'Global Motion Speed Scale',
+    nameTr: 'Küresel Hareket Hız Çarpanı',
+    category: 'motion',
+    engine: 'MotionEngine',
+    type: 'normalized_float',
+    defaultValue: 1.0,
+    min: 0.25,
+    max: 2.0,
+    recommendedMin: 0.7,
+    recommendedMax: 1.35,
+    standardStep: 0.05,
+    fineStep: 0.01,
+    ultraStep: 0.005,
+    displayPrecision: 3,
+    unit: '×',
+    mapping: 'linear',
+    scopes: ['global', 'application'],
+    dependencies: [
+      { targetParamId: 'motion.spring.stiffness', relation: 'indirect-influence', noteTr: 'Tüm geçiş sürelerini orantılı ölçekler' }
+    ],
+    animatable: false,
+    comparisonSupported: true,
+    performanceSensitive: false,
+    keywords: ['speed', 'hız', 'duration', 'süre', 'animasyon', 'motion', 'choreography'],
+    explanation: {
+      whatIsItTr: 'Tüm arayüz geçişleri ve koreografi zaman çizelgeleri için küresel hız ölçeği.',
+      whatItControlsTr: 'Arayüzün ne kadar çevik veya sinematik ağır çekim davranacağını yönetir.',
+      increaseEffectTr: 'Geçişler daha hızlı tamamlanır.',
+      decreaseEffectTr: 'Daha sakin ve sinematik geçiş ritmi oluşur.',
+      affectedSystems: ['Motion Engine', 'Timeline Scheduler'],
+      outputDeltaTr: 'Etkileşim simülatöründe hover/press tepkisinde hemen hissedilir.',
+      performanceImpactTr: 'Ek maliyet yok.'
+    }
+  },
+
+  /* ----- WALLPAPER ENGINE (Z=0 ISOLATED) ----- */
   {
     id: 'wallpaper.color.exposure',
     name: 'Wallpaper Exposure',
@@ -650,6 +996,78 @@ export const BUILTIN_ATELIER_PARAMETERS: AtelierParameterDefinition[] = [
     }
   },
   {
+    id: 'wallpaper.color.saturation',
+    name: 'Wallpaper Saturation',
+    nameTr: 'Duvar Kağıdı Doygunluğu (Saturation)',
+    category: 'wallpaper',
+    engine: 'WallpaperEngine',
+    type: 'percentage',
+    defaultValue: 100,
+    min: 0,
+    max: 180,
+    recommendedMin: 70,
+    recommendedMax: 125,
+    standardStep: 5,
+    fineStep: 1,
+    ultraStep: 0.2,
+    displayPrecision: 1,
+    unit: '%',
+    mapping: 'linear',
+    scopes: ['global', 'display'],
+    dependencies: [
+      { targetParamId: 'wallpaper.color.contrast', relation: 'optional-interaction', noteTr: 'Kontrast ile birlikte renk canlılığını dengeler' }
+    ],
+    animatable: true,
+    comparisonSupported: true,
+    performanceSensitive: false,
+    keywords: ['saturation', 'doygunluk', 'renk', 'wallpaper', 'duvar kağıdı', 'vivid'],
+    explanation: {
+      whatIsItTr: 'Yalnızca Z=0 duvar kağıdının renk doygunluğu (cam arayüz renklerini etkilemez).',
+      whatItControlsTr: 'Arka planın canlı renkli veya monokrom/sakin atmosferini belirler.',
+      increaseEffectTr: 'Cam arkasındaki renk yansımaları daha canlı görünür.',
+      decreaseEffectTr: 'Sakin, profesyonel ve nötr monokrom arka plan oluşur.',
+      affectedSystems: ['Wallpaper Engine (Z=0)', 'Color Grading Pass'],
+      outputDeltaTr: 'Cam arkasındaki renk kırılım zenginliğini anında değiştirir.',
+      performanceImpactTr: 'Çok düşük.'
+    }
+  },
+  {
+    id: 'wallpaper.color.vignette',
+    name: 'Wallpaper Vignette',
+    nameTr: 'Duvar Kağıdı Vinyet (Kenar Karartma)',
+    category: 'wallpaper',
+    engine: 'WallpaperEngine',
+    type: 'percentage',
+    defaultValue: 0,
+    min: 0,
+    max: 80,
+    recommendedMin: 0,
+    recommendedMax: 35,
+    standardStep: 5,
+    fineStep: 1,
+    ultraStep: 0.5,
+    displayPrecision: 1,
+    unit: '%',
+    mapping: 'linear',
+    scopes: ['global', 'display'],
+    dependencies: [],
+    animatable: true,
+    comparisonSupported: true,
+    performanceSensitive: false,
+    keywords: ['vignette', 'vinyet', 'kenar', 'wallpaper', 'duvar kağıdı', 'sinematik'],
+    explanation: {
+      whatIsItTr: 'Duvar kağıdı ekran köşelerinde odak toplayan sinematik vinyet karartması (varsayılan 0% nötr).',
+      whatItControlsTr: 'Ekran kenarlarındaki görsel odağı ve kenar çubuğu okunabilirliğini yönetir.',
+      increaseEffectTr: 'Ekran köşeleri yumuşakça kararır, merkezdeki içerik öne çıkar.',
+      decreaseEffectTr: '0% değerinde duvar kağıdı kenarlara kadar eşit parlaklıkta kalır.',
+      affectedSystems: ['Wallpaper Engine (Z=0)'],
+      outputDeltaTr: 'Kenar çubuğu ve üst bar arkasındaki kontrastı artırır.',
+      performanceImpactTr: 'İhmal edilebilir.'
+    }
+  },
+
+  /* ----- RENDERING & PERFORMANCE ----- */
+  {
     id: 'render.scale',
     name: 'Internal Render Scale',
     nameTr: 'Dahili Render Ölçeği',
@@ -669,7 +1087,8 @@ export const BUILTIN_ATELIER_PARAMETERS: AtelierParameterDefinition[] = [
     mapping: 'linear',
     scopes: ['global', 'display'],
     dependencies: [
-      { targetParamId: 'glass.blur.radius', relation: 'performance-relationship', noteTr: 'Çözünürlük artışı blur ve refraction GPU süresini karesel etkiler' }
+      { targetParamId: 'glass.blur.radius', relation: 'performance-relationship', noteTr: 'Çözünürlük artışı blur ve refraction GPU süresini karesel etkiler' },
+      { targetParamId: 'perf.vram_budget_mb', relation: 'performance-relationship', noteTr: 'Hedef doku VRAM tüketimini belirler' }
     ],
     animatable: false,
     comparisonSupported: true,
@@ -685,10 +1104,193 @@ export const BUILTIN_ATELIER_PARAMETERS: AtelierParameterDefinition[] = [
       outputDeltaTr: '0.75× ayarı çoğu GPU’da kare süresini önemli ölçüde azaltır.',
       performanceImpactTr: 'Yüksek — doğrudan doldurma oranı (fill-rate) ve VRAM bütçesini belirler.'
     }
+  },
+  {
+    id: 'render.target_fps',
+    name: 'Target Refresh Rate',
+    nameTr: 'Hedef Yenileme Hızı (FPS)',
+    category: 'performance',
+    engine: 'RenderEngine',
+    type: 'frame_rate',
+    defaultValue: 60,
+    min: 30,
+    max: 240,
+    recommendedMin: 60,
+    recommendedMax: 144,
+    standardStep: 15,
+    fineStep: 5,
+    ultraStep: 1,
+    displayPrecision: 0,
+    unit: 'Hz',
+    mapping: 'linear',
+    scopes: ['global', 'display'],
+    dependencies: [
+      { targetParamId: 'perf.vram_budget_mb', relation: 'performance-relationship', noteTr: 'Yüksek FPS kare başına render bütçesini daraltır (144Hz = 6.94ms)' }
+    ],
+    animatable: false,
+    comparisonSupported: true,
+    performanceSensitive: true,
+    keywords: ['fps', 'hz', 'refresh', 'yenileme', 'performans', 'performance', 'akıcı'],
+    explanation: {
+      whatIsItTr: 'Görsel motor ve duvar kağıdı zamanlayıcısının hedeflediği kare hızı sınırı.',
+      whatItControlsTr: 'Animasyon akıcılığı ile GPU/pil güç tüketimi arasındaki dengeyi belirler.',
+      increaseEffectTr: '120–240Hz monitörlerde ultra akıcı kare zamanlaması sağlar.',
+      decreaseEffectTr: 'Dizüstü ve pil kullanımında güç tüketimini belirgin azaltır.',
+      affectedSystems: ['Frame Pacing', 'Wallpaper Scheduler', 'Motion Engine'],
+      outputDeltaTr: 'Fiziksel hareket hızı sabit kalır (60 FPS == 144 FPS), yalnızca kare sıklığı artar.',
+      performanceImpactTr: 'Doğrudan GPU kare zamanı bütçesini belirler.'
+    }
+  },
+  {
+    id: 'perf.vram_budget_mb',
+    name: 'GPU VRAM Budget',
+    nameTr: 'GPU VRAM Bellek Bütçesi',
+    category: 'performance',
+    engine: 'RenderEngine',
+    type: 'data_size',
+    defaultValue: 192,
+    min: 48,
+    max: 1024,
+    recommendedMin: 96,
+    recommendedMax: 384,
+    standardStep: 32,
+    fineStep: 8,
+    ultraStep: 1,
+    displayPrecision: 0,
+    unit: 'MB',
+    mapping: 'logarithmic',
+    scopes: ['global', 'display'],
+    dependencies: [
+      { targetParamId: 'render.scale', relation: 'performance-relationship', noteTr: 'Doku havuzu ve önizleme tamponları bu bütçe içinde tutulur' }
+    ],
+    animatable: false,
+    comparisonSupported: true,
+    performanceSensitive: true,
+    expertOnly: true,
+    keywords: ['vram', 'gpu', 'memory', 'bellek', 'budget', 'bütçe', 'performans'],
+    explanation: {
+      whatIsItTr: 'Z=0 duvar kağıdı dokuları, Dual Kawase zinciri ve önizleme havuzu için ayrılan maksimum VRAM sınırı.',
+      whatItControlsTr: 'Çoklu monitör ve 4K/video duvar kağıdı önbellek kapasitesini sınırlar.',
+      increaseEffectTr: 'Daha yüksek çözünürlüklü yansıma probları ve eşzamanlı önizleme tamponlarına izin verir.',
+      decreaseEffectTr: 'Bellek baskısını düşürerek diğer uygulamalara GPU belleği bırakır.',
+      affectedSystems: ['GPU Resource Manager', 'Texture Pool', 'Preview Orchestrator'],
+      outputDeltaTr: 'Aşıldığında Constraint Engine uyarısı verir ve eski önizleme dokularını temizler.',
+      performanceImpactTr: 'GPU bellek tavanını doğrudan belirler.'
+    }
+  },
+
+  /* ----- COLOR & ACCESSIBILITY ----- */
+  {
+    id: 'color.gamma',
+    name: 'Display Gamma Calibration',
+    nameTr: 'Ekran Gama Kalibrasyonu',
+    category: 'color',
+    engine: 'RenderEngine',
+    type: 'float',
+    defaultValue: 2.2,
+    min: 1.8,
+    max: 2.6,
+    recommendedMin: 2.1,
+    recommendedMax: 2.3,
+    standardStep: 0.05,
+    fineStep: 0.01,
+    ultraStep: 0.002,
+    displayPrecision: 3,
+    unit: 'γ',
+    mapping: 'linear',
+    scopes: ['global', 'display'],
+    dependencies: [],
+    animatable: false,
+    comparisonSupported: true,
+    performanceSensitive: false,
+    keywords: ['gamma', 'gama', 'renk', 'color', 'p3', 'srgb', 'hdr', 'kalibrasyon'],
+    explanation: {
+      whatIsItTr: 'Linear RGB optik hesaplama çıktısının hedef ekrana dönüştürülme gama eğrisi.',
+      whatItControlsTr: 'Orta ton parlaklığını ve koyu cam geçişlerinin doğrusal algısını ayarlar.',
+      increaseEffectTr: 'Orta tonlar daha derin ve yüksek kontrastlı görünür.',
+      decreaseEffectTr: 'Gölge detayları ve karanlık cam katmanları daha aydınlık seçilir.',
+      affectedSystems: ['Color Management', 'Display P3 / sRGB Pipeline'],
+      outputDeltaTr: 'Özellikle OLED ekranlarda karanlık detay ayrımını kalibre eder.',
+      performanceImpactTr: 'Yok — çıkış LUT / shader dönüşümü.'
+    }
+  },
+  {
+    id: 'a11y.min_contrast',
+    name: 'Minimum Text Contrast Target',
+    nameTr: 'Minimum Metin Kontrast Hedefi (WCAG)',
+    category: 'accessibility',
+    engine: 'AccessibilityEngine',
+    type: 'float',
+    defaultValue: 4.5,
+    min: 3.0,
+    max: 9.0,
+    recommendedMin: 4.5,
+    recommendedMax: 7.0,
+    standardStep: 0.5,
+    fineStep: 0.1,
+    ultraStep: 0.05,
+    displayPrecision: 2,
+    unit: ':1',
+    mapping: 'linear',
+    scopes: ['global', 'application', 'component'],
+    dependencies: [
+      { targetParamId: 'glass.material.opacity', relation: 'hard-constraint', noteTr: 'Hedef kontrast sağlanmazsa Constraint Engine okunabilirlik uyarısı üretir' }
+    ],
+    animatable: false,
+    comparisonSupported: true,
+    performanceSensitive: false,
+    keywords: ['contrast', 'kontrast', 'wcag', 'okunabilirlik', 'readability', 'accessibility', 'erişilebilirlik'],
+    explanation: {
+      whatIsItTr: 'Cam yüzeyler üzerindeki metin ve simgeler için zorunlu minimum WCAG kontrast oranı (AA: 4.5:1, AAA: 7.0:1).',
+      whatItControlsTr: 'Düşük opaklık/bulanıklık kombinasyonlarında okunabilirlik güvenlik eşiklerini belirler.',
+      increaseEffectTr: 'Daha sıkı okunabilirlik doğrulaması ve yüksek kontrast koruması sağlar.',
+      decreaseEffectTr: 'Daha saydam deneysel cam tasarımlarına izin verir.',
+      affectedSystems: ['Accessibility Engine', 'Constraint Engine', 'Legibility Guard'],
+      outputDeltaTr: 'Opaklık kritik eşiğin altına indiğinde anında UNDESIRABLE uyarısı tetikler.',
+      performanceImpactTr: 'Yok.'
+    }
+  },
+  {
+    id: 'a11y.max_blur',
+    name: 'Accessibility Blur Limit',
+    nameTr: 'Erişilebilirlik Üst Bulanıklık Sınırı',
+    category: 'accessibility',
+    engine: 'AccessibilityEngine',
+    type: 'physical_unit',
+    defaultValue: 40,
+    min: 0,
+    max: 64,
+    recommendedMin: 16,
+    recommendedMax: 44,
+    standardStep: 2,
+    fineStep: 1,
+    ultraStep: 0.5,
+    displayPrecision: 1,
+    unit: 'px',
+    mapping: 'linear',
+    scopes: ['global', 'display'],
+    dependencies: [
+      { targetParamId: 'glass.blur.radius', relation: 'hard-constraint', noteTr: 'Cam bulanıklığının bu eşiği aşmasını denetler' }
+    ],
+    animatable: false,
+    comparisonSupported: true,
+    performanceSensitive: false,
+    keywords: ['blur', 'limit', 'erişilebilirlik', 'accessibility', 'göz', 'rahatlık'],
+    explanation: {
+      whatIsItTr: 'Görsel yorgunluğu önlemek için tüm bileşenlere uygulanabilecek üst bulanıklık sınırı.',
+      whatItControlsTr: 'Geniş yarıçaplı bulanıklıkların konfor eşiği içinde kalmasını sağlar.',
+      increaseEffectTr: 'Daha yoğun buzlu cam efektlerine izin verir.',
+      decreaseEffectTr: 'Daha keskin ve düşük bulanıklıklı konforlu görünüm zorlar.',
+      affectedSystems: ['Accessibility Engine', 'Constraint Engine'],
+      outputDeltaTr: 'Blur yarıçapı bu sınırı aştığında uyumluluk uyarısı gösterir.',
+      performanceImpactTr: 'Düşük sınırlar GPU blur maliyetini de sınırlar.'
+    }
   }
 ];
 
-export function getDefaultAtelierValues(registry: AtelierParameterDefinition[] = BUILTIN_ATELIER_PARAMETERS): AtelierConfigValues {
+export function getDefaultAtelierValues(
+  registry: AtelierParameterDefinition[] = BUILTIN_ATELIER_PARAMETERS
+): AtelierConfigValues {
   const out: AtelierConfigValues = {};
   for (const p of registry) out[p.id] = p.defaultValue;
   return out;
@@ -697,8 +1299,19 @@ export function getDefaultAtelierValues(registry: AtelierParameterDefinition[] =
 /* ============================================================================
    2. 20-CHAPTER ADAPTIVE STORY GRAPH ENGINE (Section 3.2 & Section 6)
    ============================================================================ */
+export type StoryActId = 'act-1' | 'act-2' | 'act-3' | 'act-4' | 'act-5';
+
+export const ATELIER_STORY_ACTS: Array<{ id: StoryActId; titleTr: string; range: [number, number] }> = [
+  { id: 'act-1', titleTr: 'I. Niyet & Dünya', range: [0, 1] },
+  { id: 'act-2', titleTr: 'II. Z=0 Duvar Kağıdı', range: [2, 4] },
+  { id: 'act-3', titleTr: 'III. Cam, Materyal & Optik', range: [5, 9] },
+  { id: 'act-4', titleTr: 'IV. Hareket, Bileşen & Render', range: [10, 14] },
+  { id: 'act-5', titleTr: 'V. Renk, Deney & Onay', range: [15, 19] }
+];
+
 export interface AtelierStoryChapter {
   index: number;
+  actId: StoryActId;
   code: string;
   title: string;
   titleTr: string;
@@ -709,26 +1322,26 @@ export interface AtelierStoryChapter {
 }
 
 export const ATELIER_STORY_CHAPTERS_20: AtelierStoryChapter[] = [
-  { index: 0, code: 'CH 00', title: 'The Beginning', titleTr: 'Başlangıç & Niyet', storyTr: 'Her görsel ortam bir niyetle başlar.', goalTr: 'İstenen görsel karakteri doğal dille veya hedeflerle belirle.', categoryFocus: 'overview' },
-  { index: 1, code: 'CH 01', title: 'The World', titleTr: 'Dünya & Donanım', storyTr: 'Camı yaratmadan önce içinde duracağı ekranı tanımalıyız.', goalTr: 'Ekran çözünürlüğü, yenileme hızı, Display P3 ve GPU bütçesini incele.', categoryFocus: 'performance' },
-  { index: 2, code: 'CH 02', title: 'The Foundation', titleTr: 'Temel (Z=0 Duvar Kağıdı)', storyTr: 'Duvar kağıdı ortamın görsel temelini (Z=0) oluşturur.', goalTr: 'Statik, video, 2D sahne veya prosedürel duvar kağıdı kaynağını seç.', categoryFocus: 'wallpaper' },
-  { index: 3, code: 'CH 03', title: 'The Composition', titleTr: 'Kompozisyon & Ekranlar', storyTr: 'Görsel dünya ekranlar üzerinde yerini alır.', goalTr: 'Ölçekleme, kadraj ve çoklu ekran yayılımını ayarla.', categoryFocus: 'wallpaper' },
-  { index: 4, code: 'CH 04', title: 'The Atmosphere', titleTr: 'Atmosfer (Duvar Kağıdı İşleme)', storyTr: 'Duvar kağıdı camdan bağımsız kendi atmosferini kazanır.', goalTr: 'Pozlama, kontrast, video oynatma veya prosedürel sahne hızını ayarla.', categoryFocus: 'wallpaper' },
-  { index: 5, code: 'CH 05', title: 'The Architecture', titleTr: 'Mimari & Cam Geometrisi', storyTr: 'Cam yüzeyler doğrudan Z=0 üzerine yerleşir.', goalTr: 'Pencere, dock ve kartların kalınlık ve pah geometrisini belirle.', categoryFocus: 'geometry' },
-  { index: 6, code: 'CH 06', title: 'The Material Atelier', titleTr: 'Materyal Atölyesi', storyTr: 'Her yüzey kendi fiziksel karakterini kazanır.', goalTr: 'Opaklık, geçirgenlik ve grensiz pürüzlülük dengesini kur.', categoryFocus: 'material' },
-  { index: 7, code: 'CH 07', title: 'The Optical Laboratory', titleTr: 'Optik Laboratuvar', storyTr: 'Işık ve arka plan camla etkileşime girer.', goalTr: 'IOR, kırılım, yansıma, Fresnel ve spektral dispersiyonu 0.0001 hassasiyetle ayarla.', categoryFocus: 'optical' },
-  { index: 8, code: 'CH 08', title: 'The Lighting Studio', titleTr: 'Aydınlatma Stüdyosu', storyTr: 'Cam çevresel ışık kaynaklarına tepki verir.', goalTr: 'IBL, yönlü ışık, Kelvin ve GGX speküler tepkisini ayarla.', categoryFocus: 'lighting' },
-  { index: 9, code: 'CH 09', title: 'Depth and Space', titleTr: 'Derinlik ve Uzam', storyTr: 'Yüzeyler hacim ve Z-uzayı kimliği kazanır.', goalTr: 'Elevation, paralaks ve katman ayrımını kalibre et.', categoryFocus: 'depth' },
-  { index: 10, code: 'CH 10', title: 'Motion Choreography', titleTr: 'Hareket Koreografisi', storyTr: 'Ortam yenileme hızından bağımsız hareket kazanır.', goalTr: 'Yay sertliği, sönümleme ve 60/144 FPS bağımsız hareketi ayarla.', categoryFocus: 'motion' },
-  { index: 11, code: 'CH 11', title: 'Interaction Design', titleTr: 'Etkileşim Tasarımı', storyTr: 'Ortam kullanıcıya anlık optik tepki verir.', goalTr: 'Hover, Focus, Press ve Drag durum davranışlarını simüle et.', categoryFocus: 'motion' },
-  { index: 12, code: 'CH 12', title: 'Component Atelier', titleTr: 'Bileşen Atölyesi', storyTr: 'Bireysel yüzeyler uyumlu bir sisteme dönüşür.', goalTr: 'Dock, pencere ve bildirim bileşenlerinin miras/ezme kurallarını yönet.', categoryFocus: 'material' },
-  { index: 13, code: 'CH 13', title: 'Visual Effects', titleTr: 'Görsel Efektler (İzole)', storyTr: 'Duvar kağıdı ve cam efektleri karışmadan son halini alır.', goalTr: 'Grensiz ve glowsuz temiz optik dengeyi doğrula.', categoryFocus: 'optical' },
-  { index: 14, code: 'CH 14', title: 'Rendering Laboratory', titleTr: 'Render Laboratuvarı', storyTr: 'Görsel sistem GPU render hattı düzeyinde kalibre edilir.', goalTr: 'Render ölçeği, pass bazlı kalite ve dinamik Render Graph bütçesini ayarla.', categoryFocus: 'rendering' },
-  { index: 15, code: 'CH 15', title: 'Color and Perception', titleTr: 'Renk ve Algı (Display P3)', storyTr: 'Sonuç gerçek ekranın renk uzayına kalibre edilir.', goalTr: 'Display P3, Linear RGB, HDR10/PQ ve gama doğrulamasını kontrol et.', categoryFocus: 'color' },
-  { index: 16, code: 'CH 16', title: 'Performance Engineering', titleTr: 'Performans Mühendisliği', storyTr: 'Akıcılık gereksiz GPU yükü olmadan korunur.', goalTr: 'Kare süresi, VRAM bütçesi ve güç yönetimi sınırlarını doğrula.', categoryFocus: 'performance' },
-  { index: 17, code: 'CH 17', title: 'Accessibility', titleTr: 'Erişilebilirlik & Okunabilirlik', storyTr: 'Ortam her koşulda rahat ve okunaklı kalır.', goalTr: 'Minimum kontrast, bulanıklık sınırları ve Reduced Motion’ı doğrula.', categoryFocus: 'accessibility' },
-  { index: 18, code: 'CH 18', title: 'The Experiment Room', titleTr: 'Deney ve Karşılaştırma Odası', storyTr: 'Yarışan fikirler nihai karardan önce kontrollü test edilir.', goalTr: 'Branch A/B/C/D ve Impact Lab parametre taramasını karşılaştır.', categoryFocus: 'comparison' },
-  { index: 19, code: 'CH 19', title: 'Final Calibration', titleTr: 'Son Kalibrasyon & Onay', storyTr: 'Tüm ortam tek bütün sistem olarak doğrulanır.', goalTr: 'Çakışma raporunu incele ve yalnızca onayınızla aktif masaüstüne uygula.', categoryFocus: 'validation' }
+  { index: 0, actId: 'act-1', code: 'CH 00', title: 'The Beginning', titleTr: 'Başlangıç & Niyet', storyTr: 'Her görsel ortam bir niyetle başlar.', goalTr: 'İstenen görsel karakteri, birleştirilebilir tasarım yönlerini ve doğal dil hedefini belirle.', categoryFocus: 'overview' },
+  { index: 1, actId: 'act-1', code: 'CH 01', title: 'The World', titleTr: 'Dünya & Donanım', storyTr: 'Camı yaratmadan önce içinde duracağı ekranı tanımalıyız.', goalTr: 'Ekran çözünürlüğü, cihaz önizleyici, yenileme hızı, Display P3 ve GPU bütçesini incele.', categoryFocus: 'performance' },
+  { index: 2, actId: 'act-2', code: 'CH 02', title: 'The Foundation', titleTr: 'Temel (Z=0 Duvar Kağıdı)', storyTr: 'Duvar kağıdı ortamın görsel temelini (Z=0) oluşturur.', goalTr: 'Statik 4K, video, 2D sahne veya prosedürel duvar kağıdı kaynağını seç veya içe aktar.', categoryFocus: 'wallpaper' },
+  { index: 3, actId: 'act-2', code: 'CH 03', title: 'The Composition', titleTr: 'Kompozisyon & Ekranlar', storyTr: 'Görsel dünya ekranlar üzerinde yerini alır.', goalTr: 'Ölçekleme, kadraj, geçiş animasyonu ve 3-monitör çoklu ekran yayılımını ayarla.', categoryFocus: 'wallpaper' },
+  { index: 4, actId: 'act-2', code: 'CH 04', title: 'The Atmosphere', titleTr: 'Atmosfer (Duvar Kağıdı İşleme)', storyTr: 'Duvar kağıdı camdan bağımsız kendi atmosferini kazanır.', goalTr: 'Pozlama, kontrast, doygunluk, vinyet ve içeriğe özel video/prosedürel kontrolleri ayarla.', categoryFocus: 'wallpaper' },
+  { index: 5, actId: 'act-3', code: 'CH 05', title: 'The Architecture', titleTr: 'Mimari & Cam Geometrisi', storyTr: 'Cam yüzeyler doğrudan Z=0 üzerine yerleşir.', goalTr: 'Pencere, dock ve kartların kalınlık, köşe yarıçapı, kenar ve geometrik formunu belirle.', categoryFocus: 'geometry' },
+  { index: 6, actId: 'act-3', code: 'CH 06', title: 'The Material Atelier', titleTr: 'Materyal Atölyesi (48 Aile)', storyTr: 'Her yüzey kendi fiziksel karakterini kazanır.', goalTr: '48 materyal ailesi, 61 stil, opaklık, geçirgenlik ve grensiz pürüzlülük dengesini kur.', categoryFocus: 'material' },
+  { index: 7, actId: 'act-3', code: 'CH 07', title: 'The Optical Laboratory', titleTr: 'Optik Laboratuvar (0.0001)', storyTr: 'Işık ve arka plan camla etkileşime girer.', goalTr: 'IOR, kırılım, Dual Kawase blur, yansıma, Fresnel ve spektral dispersiyonu hassas ayarla.', categoryFocus: 'optical' },
+  { index: 8, actId: 'act-3', code: 'CH 08', title: 'The Lighting Studio', titleTr: 'Aydınlatma Stüdyosu (GGX)', storyTr: 'Cam çevresel ışık kaynaklarına tepki verir.', goalTr: '7 BRDF modeli, yönlü ışık açısı, Kelvin sıcaklığı ve IBL ortam şiddetini ayarla.', categoryFocus: 'lighting' },
+  { index: 9, actId: 'act-3', code: 'CH 09', title: 'Depth and Space', titleTr: 'Derinlik ve Uzam (Z-Stack)', storyTr: 'Yüzeyler hacim ve Z-uzayı kimliği kazanır.', goalTr: 'Elevation, paralaks ve Z=0 → Z+4 katman hiyerarşisini sıfır ara katmanla kalibre et.', categoryFocus: 'depth' },
+  { index: 10, actId: 'act-4', code: 'CH 10', title: 'Motion Choreography', titleTr: 'Hareket Koreografisi', storyTr: 'Ortam yenileme hızından bağımsız hareket kazanır.', goalTr: 'Yay sertliği, sönümleme, hız çarpanı ve 60/144 FPS bağımsız hareket profilini ayarla.', categoryFocus: 'motion' },
+  { index: 11, actId: 'act-4', code: 'CH 11', title: 'Interaction Design', titleTr: 'Etkileşim Tasarımı (16 Durum)', storyTr: 'Ortam kullanıcıya anlık optik tepki verir.', goalTr: 'Idle, Hover, Focus, Press, Drag, Error durumlarının optik tepkilerini simüle et.', categoryFocus: 'motion' },
+  { index: 12, actId: 'act-4', code: 'CH 12', title: 'Component Atelier', titleTr: 'Bileşen & 7-Katmanlı Hiyerarşi', storyTr: 'Bireysel yüzeyler uyumlu bir sisteme dönüşür.', goalTr: 'Global → Ekran → Uygulama → Pencere → Bileşen miras/ezme/kilit kurallarını yönet.', categoryFocus: 'material' },
+  { index: 13, actId: 'act-4', code: 'CH 13', title: 'Visual Effects', titleTr: 'Görsel Efektler & Düğüm Grafiği', storyTr: 'Duvar kağıdı ve cam efektleri karışmadan son halini alır.', goalTr: 'Grensiz ve glowsuz temiz cam efektleri ile prosedürel materyal düğüm grafiğini düzenle.', categoryFocus: 'optical' },
+  { index: 14, actId: 'act-4', code: 'CH 14', title: 'Rendering Laboratory', titleTr: 'Render Laboratuvarı (Graph)', storyTr: 'Görsel sistem GPU render hattı düzeyinde kalibre edilir.', goalTr: 'Render ölçeği, dinamik Render Graph pass atlama ve pipeline önbelleğini ayarla.', categoryFocus: 'rendering' },
+  { index: 15, actId: 'act-5', code: 'CH 15', title: 'Color and Perception', titleTr: 'Renk, Display P3 & Font Ağacı', storyTr: 'Sonuç gerçek ekranın renk uzayına ve tipografisine kalibre edilir.', goalTr: 'Tema modu, OLED Saf Siyah, Display P3, gama ve 6+4 dal Font Ağacı ölçeğini ayarla.', categoryFocus: 'color' },
+  { index: 16, actId: 'act-5', code: 'CH 16', title: 'Performance Engineering', titleTr: 'Performans & Güç Mühendisliği', storyTr: 'Akıcılık gereksiz GPU yükü olmadan korunur.', goalTr: 'Hedef FPS, VRAM bütçesi ve tam ekran/pil/kilit otomatik duraklatma kurallarını ayarla.', categoryFocus: 'performance' },
+  { index: 17, actId: 'act-5', code: 'CH 17', title: 'Accessibility', titleTr: 'Erişilebilirlik & Okunabilirlik', storyTr: 'Ortam her koşulda rahat ve okunaklı kalır.', goalTr: 'WCAG AA/AAA kontrast hedefi, üst bulanıklık sınırı ve Azaltılmış Hareket’i doğrula.', categoryFocus: 'accessibility' },
+  { index: 18, actId: 'act-5', code: 'CH 18', title: 'The Experiment Room', titleTr: 'Deney ve Karşılaştırma Odası', storyTr: 'Yarışan fikirler nihai karardan önce kontrollü test edilir.', goalTr: 'Branch A/B/C/D, 5 görünüm modu ve Impact Lab 4-noktalı taramasını karşılaştır.', categoryFocus: 'comparison' },
+  { index: 19, actId: 'act-5', code: 'CH 19', title: 'Final Calibration', titleTr: 'Son Kalibrasyon, Profil & Onay', storyTr: 'Tüm ortam tek bütün sistem olarak doğrulanır.', goalTr: '4-seviyeli uyumluluk raporunu incele, profili dışa aktar ve onayınızla uygula.', categoryFocus: 'validation' }
 ];
 
 export function getAdaptiveChapterBranchNote(
@@ -748,7 +1361,44 @@ export function getAdaptiveChapterBranchNote(
 }
 
 /* ============================================================================
-   3. CONSTRAINT & COMPATIBILITY ENGINE (Section 3.5 — 4 Distinct Severities)
+   3. SMART CONFIGURATION HIERARCHY (Section 11 — 7 Scopes)
+   ============================================================================ */
+export type HierarchyBindingMode = 'inherit' | 'override' | 'link' | 'lock';
+
+export interface ScopeOverrideEntry {
+  scope: AtelierHierarchyScope;
+  mode: HierarchyBindingMode;
+  value: number | null;
+  linkedToParamId?: string;
+}
+
+export function resolveEffectiveScopeValue(
+  paramId: string,
+  baseGlobalValue: number,
+  entries: ScopeOverrideEntry[]
+): { effectiveValue: number; sourceScope: AtelierHierarchyScope; lockedByScope: AtelierHierarchyScope | null } {
+  let effectiveValue = baseGlobalValue;
+  let sourceScope: AtelierHierarchyScope = 'global';
+  let lockedByScope: AtelierHierarchyScope | null = null;
+
+  for (const scopeDef of ATELIER_HIERARCHY_SCOPES) {
+    const entry = entries.find((e) => e.scope === scopeDef.id);
+    if (!entry) continue;
+    if (lockedByScope) break; // Higher scope lock wins!
+    if ((entry.mode === 'override' || entry.mode === 'lock') && entry.value !== null) {
+      effectiveValue = entry.value;
+      sourceScope = entry.scope;
+    }
+    if (entry.mode === 'lock') {
+      lockedByScope = entry.scope;
+    }
+  }
+  void paramId;
+  return { effectiveValue, sourceScope, lockedByScope };
+}
+
+/* ============================================================================
+   4. CONSTRAINT & COMPATIBILITY ENGINE (Section 3.5 — 4 Distinct Severities)
    ============================================================================ */
 export type ConstraintSeverity = 'INVALID' | 'UNSUPPORTED' | 'EXPENSIVE' | 'UNDESIRABLE';
 
@@ -785,6 +1435,8 @@ export function validateAtelierConfiguration(
   const opacity = values['glass.material.opacity'] ?? 0.68;
   const dispersion = values['glass.optical.dispersion'] ?? 0.18;
   const scale = values['render.scale'] ?? 1.0;
+  const maxBlurLimit = values['a11y.max_blur'] ?? 40;
+  const minContrast = values['a11y.min_contrast'] ?? 4.5;
 
   if (blur > 38 && scale > 1.15) {
     findings.push({
@@ -804,13 +1456,22 @@ export function validateAtelierConfiguration(
       suggestionTr: 'Dispersiyonu kenar vurguları için 0.15–0.45 aralığında tutun.'
     });
   }
-  if (opacity < 0.22 && blur < 6) {
+  if ((opacity < 0.22 && blur < 6) || (minContrast >= 7.0 && opacity < 0.52)) {
     findings.push({
       id: 'und_readability',
       severity: 'UNDESIRABLE',
       parameterId: 'glass.material.opacity',
-      messageTr: 'Çok düşük opaklık + çok düşük bulanıklık yoğun duvar kağıtlarında metin okunabilirliğini azaltabilir.',
-      suggestionTr: 'Opaklığı en az 0.30 veya bulanıklığı en az 10px yapın.'
+      messageTr: 'Düşük opaklık/bulanıklık kombinasyonu yoğun duvar kağıtlarında metin okunabilirliğini azaltabilir.',
+      suggestionTr: 'Opaklığı en az 0.35–0.55 veya bulanıklığı en az 12px yapın.'
+    });
+  }
+  if (blur > maxBlurLimit) {
+    findings.push({
+      id: 'und_a11y_blur_cap',
+      severity: 'UNDESIRABLE',
+      parameterId: 'glass.blur.radius',
+      messageTr: `Bulanıklık (${blur}px) Erişilebilirlik Üst Sınırını (${maxBlurLimit}px) aşıyor.`,
+      suggestionTr: `Blur yarıçapını ≤${maxBlurLimit}px seviyesine çekin.`
     });
   }
   if (capabilities.hasHdrDisplay === false && (values['wallpaper.color.exposure'] ?? 0) > 30) {
@@ -830,7 +1491,7 @@ export function validateAtelierConfiguration(
 }
 
 /* ============================================================================
-   4. NATURAL-LANGUAGE PARAMETER DISCOVERY (Section 13)
+   5. NATURAL-LANGUAGE PARAMETER DISCOVERY (Section 13)
    ============================================================================ */
 export function searchAtelierParameters(
   query: string,
@@ -866,13 +1527,14 @@ export function searchAtelierParameters(
 }
 
 /* ============================================================================
-   5. IMPACT LAB — CONTROLLED 4-POINT PARAMETER SWEEP (Section 8)
+   6. IMPACT LAB — 4-POINT SWEEP & SENSITIVITY RESPONSE CURVE (Section 8)
    ============================================================================ */
 export interface ParameterSweepSample {
   label: string;
   value: number;
   deltaFromCurrent: number;
   estimatedFrameDeltaMs: number;
+  estimatedPixelDeltaPct: number;
   visualNoteTr: string;
 }
 
@@ -890,6 +1552,7 @@ export function runParameterSweep(
 
   const costFactor = param.performanceSensitive ? 0.45 : 0.02;
   const span = Math.max(0.0001, param.max - param.min);
+  const pxDelta = (v: number) => Number((Math.min(100, (Math.abs(v - cur) / span) * 140)).toFixed(1));
 
   return [
     {
@@ -897,6 +1560,7 @@ export function runParameterSweep(
       value: low,
       deltaFromCurrent: Number((low - cur).toFixed(param.displayPrecision)),
       estimatedFrameDeltaMs: Number((((low - cur) / span) * costFactor).toFixed(2)),
+      estimatedPixelDeltaPct: pxDelta(low),
       visualNoteTr: param.explanation.decreaseEffectTr
     },
     {
@@ -904,6 +1568,7 @@ export function runParameterSweep(
       value: cur,
       deltaFromCurrent: 0,
       estimatedFrameDeltaMs: 0,
+      estimatedPixelDeltaPct: 0,
       visualNoteTr: 'Karşılaştırma referansı (sabit ışık, sabit duvar kağıdı karesi)'
     },
     {
@@ -911,6 +1576,7 @@ export function runParameterSweep(
       value: high,
       deltaFromCurrent: Number((high - cur).toFixed(param.displayPrecision)),
       estimatedFrameDeltaMs: Number((((high - cur) / span) * costFactor).toFixed(2)),
+      estimatedPixelDeltaPct: pxDelta(high),
       visualNoteTr: param.explanation.increaseEffectTr
     },
     {
@@ -918,13 +1584,39 @@ export function runParameterSweep(
       value: custom,
       deltaFromCurrent: Number((custom - cur).toFixed(param.displayPrecision)),
       estimatedFrameDeltaMs: Number((((custom - cur) / span) * costFactor).toFixed(2)),
+      estimatedPixelDeltaPct: pxDelta(custom),
       visualNoteTr: `Önerilen aralık [${param.recommendedMin}–${param.recommendedMax} ${param.unit}] hedef testi`
     }
   ];
 }
 
+export interface SensitivityCurvePoint {
+  xNorm: number; // 0..1
+  paramValue: number;
+  visualIntensityNorm: number; // 0..1
+  costNorm: number; // 0..1
+}
+
+export function computeSensitivityCurve(
+  param: AtelierParameterDefinition,
+  steps = 9
+): { points: SensitivityCurvePoint[]; measurementKind: 'MODEL_ESTIMATE' } {
+  const points: SensitivityCurvePoint[] = [];
+  const span = Math.max(0.0001, param.max - param.min);
+  for (let i = 0; i < steps; i++) {
+    const t = i / (steps - 1);
+    const val = Number((param.min + span * t).toFixed(param.displayPrecision));
+    // Nonlinear perceptual curve for logarithmic / optical params
+    const visualIntensityNorm =
+      param.mapping === 'logarithmic' ? Math.pow(t, 0.72) : Math.min(1, Math.pow(t, 0.92));
+    const costNorm = param.performanceSensitive ? Math.min(1, 0.12 + 0.88 * Math.pow(t, 1.45)) : 0.06 + 0.08 * t;
+    points.push({ xNorm: t, paramValue: val, visualIntensityNorm, costNorm });
+  }
+  return { points, measurementKind: 'MODEL_ESTIMATE' };
+}
+
 /* ============================================================================
-   6. AI COPILOT ENGINE — STRUCTURED CHANGESETS & HUMAN APPROVAL (Section 9)
+   7. AI COPILOT ENGINE — 8 MODES & STRUCTURED CHANGESETS (Section 9)
    ============================================================================ */
 export type AtelierAiMode =
   | 'explain'
@@ -960,11 +1652,6 @@ export interface AtelierAiProposal {
   requiresUserApproval: true;
 }
 
-/**
- * Deterministic Local Rule-Based + Schema-Validated AI Copilot Provider (Section 9.2–9.6).
- * Works completely offline, validates every proposed value against the Parameter Registry &
- * Constraint Engine, and NEVER applies without explicit user approval.
- */
 export function generateAiProposal(opts: {
   prompt: string;
   mode: AtelierAiMode;
@@ -1013,7 +1700,7 @@ export function generateAiProposal(opts: {
   } else if (/koyu|dark|oled|obsidian|füme|smoked/.test(q)) {
     goalTr = 'Derin OLED Obsidyen atmosferi';
     propose('glass.material.opacity', 0.78, 'OLED koyu zemin üzerinde yüksek kontrastlı füme cam');
-    propose('glass.material.roughness', 0.10, 'Pürüzsüz koyu cam yüzeyi');
+    propose('glass.material.roughness', 0.1, 'Pürüzsüz koyu cam yüzeyi');
     propose('glass.optical.fresnel.power', 0.68, 'Koyu kenarlarda keskin gümüş-optik Fresnel hattı');
     propose('wallpaper.color.exposure', -12, 'Z=0 arka planı derinleştirir');
     summaryTr = 'OLED derinliği için füme opaklık ve keskin Fresnel kenar optiği kalibre edildi.';
@@ -1030,10 +1717,28 @@ export function generateAiProposal(opts: {
     propose('motion.spring.damping', 18, 'Hafif elastik oturma (overshoot)');
     propose('glass.optical.refraction.intensity', 0.62, 'Hareket sırasında hissedilen optik kırılım');
     summaryTr = '60/144 FPS bağımsız yay çözücüsü daha akıcı ve organik bir karaktere uyarlandı.';
-  } else if (opts.mode === 'explain' && opts.selectedParameterId && byId.has(opts.selectedParameterId)) {
+  } else if (/sinematik|cinematic|atmosfer/.test(q)) {
+    goalTr = 'Sinematik ve atmosferik derinlik';
+    propose('wallpaper.color.contrast', 118, 'Daha sinematik Z=0 arka plan kontrastı');
+    propose('wallpaper.color.vignette', 24, 'Ekran kenarlarında odak toplayan vinyet');
+    propose('lighting.kelvin', 5200, 'Hafif sıcak sinematik kenar yansıması');
+    propose('glass.depth.elevation', 24, 'Derin katman ayrımı');
+    summaryTr = 'Sinematik kontrast, vinyet ve sıcak ışık dengesi önerildi.';
+  } else if (opts.mode === 'diagnose') {
+    const currentCheck = validateAtelierConfiguration(opts.currentValues, reg);
+    goalTr = `Tanılama Raporu (${currentCheck.findings.length} Bulgu)`;
+    if (currentCheck.findings.length === 0) {
+      summaryTr = 'Aktif taslakta geçersiz değer, maliyet uyarısı veya okunabilirlik riski tespit edilmedi.';
+    } else {
+      summaryTr = `${currentCheck.findings.length} uyumluluk/performans bulgusu tespit edildi; güvenli denge önerileri üretildi.`;
+      propose('glass.blur.radius', 20, 'Güvenli Dual Kawase aralığına çek');
+      propose('glass.material.opacity', 0.64, 'WCAG okunabilirlik eşiğini koru');
+      propose('render.scale', 1.0, 'Doğal çözünürlük dengesi');
+    }
+  } else if ((opts.mode === 'explain' || opts.mode === 'teach') && opts.selectedParameterId && byId.has(opts.selectedParameterId)) {
     const p = byId.get(opts.selectedParameterId)!;
-    goalTr = `Parametre Açıklaması: ${p.nameTr}`;
-    summaryTr = `${p.explanation.whatIsItTr} Artırıldığında: ${p.explanation.increaseEffectTr} Azaltıldığında: ${p.explanation.decreaseEffectTr}`;
+    goalTr = opts.mode === 'teach' ? `Manuel Kalibrasyon Rehberi: ${p.nameTr}` : `Parametre Açıklaması: ${p.nameTr}`;
+    summaryTr = `${p.explanation.whatIsItTr} Artırıldığında: ${p.explanation.increaseEffectTr} Azaltıldığında: ${p.explanation.decreaseEffectTr} Önerilen aralık: ${p.recommendedMin}–${p.recommendedMax} ${p.unit}.`;
   } else {
     goalTr = 'Dengeli Optical Luxury + Obsidian iyileştirmesi';
     propose('glass.material.ior', 1.54, 'Net ama abartısız optik kırılım');
@@ -1042,7 +1747,6 @@ export function generateAiProposal(opts: {
     summaryTr = 'Optical Luxury kenar netliği ile Obsidian dengesini birleştiren kontrollü taslak önerildi.';
   }
 
-  // Validate proposed merged values deterministically against the Constraint & Compatibility Engine!
   const simulated: AtelierConfigValues = { ...opts.currentValues };
   for (const ch of changes) simulated[ch.parameter] = ch.proposed;
   const validation = validateAtelierConfiguration(simulated, reg);
@@ -1064,7 +1768,7 @@ export function generateAiProposal(opts: {
 }
 
 /* ============================================================================
-   7. COMPARISON THEATRE & MULTI-BRANCH EXPERIMENTS (Section 10)
+   8. COMPARISON THEATRE & MULTI-BRANCH EXPERIMENTS (Section 10)
    ============================================================================ */
 export interface AtelierBranch {
   id: string;
@@ -1101,7 +1805,7 @@ export function createInitialAtelierBranches(baseValues: AtelierConfigValues): A
       values: {
         ...baseValues,
         'glass.material.ior': 1.52,
-        'glass.material.roughness': 0.10,
+        'glass.material.roughness': 0.1,
         'glass.material.opacity': 0.76,
         'glass.blur.radius': 20,
         'glass.optical.reflection.intensity': 0.52,
@@ -1153,11 +1857,11 @@ export const ATELIER_ROADMAP_PHASES_14 = [
   { phase: 4, focus: 'Explanation Engine', deliverableTr: '7 soruluk bağlamsal Parametre Bilgi Kartı', status: 'TAMAMLANDI' },
   { phase: 5, focus: 'Dependency Engine', deliverableTr: 'Etki grafiği ve 4-seviyeli uyumluluk doğrulaması', status: 'TAMAMLANDI' },
   { phase: 6, focus: 'Preview Orchestrator', deliverableTr: 'Çoklu arka plan ve sadakat göstergeli Live Preview 2.0', status: 'TAMAMLANDI' },
-  { phase: 7, focus: 'Impact Lab', deliverableTr: '4-noktalı kontrollü parametre taraması (Sweep)', status: 'TAMAMLANDI' },
-  { phase: 8, focus: 'Comparison Engine', deliverableTr: 'Çoklu dal (A/B/C/D) Karşılaştırma Tiyatrosu', status: 'TAMAMLANDI' },
+  { phase: 7, focus: 'Impact Lab', deliverableTr: '4-noktalı kontrollü parametre taraması ve duyarlılık eğrisi', status: 'TAMAMLANDI' },
+  { phase: 8, focus: 'Comparison Engine', deliverableTr: '5 modlu çoklu dal (A/B/C/D) Karşılaştırma Tiyatrosu', status: 'TAMAMLANDI' },
   { phase: 9, focus: 'History and Profiles', deliverableTr: 'Sürümlü taslaklar, Undo/Redo ve anlık görüntüler', status: 'TAMAMLANDI' },
   { phase: 10, focus: 'AI Copilot', deliverableTr: '8 mod, doğal dil changeset ve insan onay döngüsü', status: 'TAMAMLANDI' },
   { phase: 11, focus: 'Visual Intelligence', deliverableTr: 'Motorlar arası çapraz analiz ve öneri motoru', status: 'TAMAMLANDI' },
-  { phase: 12, focus: 'Expert Workspace', deliverableTr: 'Uzman düğüm grafiği ve uzantı parametre kaydı', status: 'TAMAMLANDI' },
+  { phase: 12, focus: 'Expert Workspace', deliverableTr: 'Uzman düğüm grafiği, 7-katmanlı hiyerarşi ve eklenti kaydı', status: 'TAMAMLANDI' },
   { phase: 13, focus: 'Production Integration', deliverableTr: 'Nova Visual Engine X + Wallpaper Engine bütünleşik onay', status: 'TAMAMLANDI' }
 ];

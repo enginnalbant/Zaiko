@@ -144,3 +144,34 @@ test('Nova Visual Atelier X AI Copilot generates tool-validated changesets requi
   assert.ok(diffs.length >= 4);
   assert.ok(diffs.some((d) => d.id === 'glass.material.opacity'));
 });
+
+test('Nova Visual Atelier X resolves 7-level Smart Configuration Hierarchy with Inheritance Lock and computes Impact Lab Sensitivity Curves', () => {
+  assert.equal(atelier.ATELIER_STORY_ACTS.length, 5);
+  assert.equal(atelier.ATELIER_HIERARCHY_SCOPES.length, 7);
+  assert.ok(atelier.BUILTIN_ATELIER_PARAMETERS.length >= 24);
+
+  const unlocked = atelier.resolveEffectiveScopeValue('glass.blur.radius', 20, [
+    { scope: 'global', mode: 'override', value: 20 },
+    { scope: 'application', mode: 'override', value: 14 },
+    { scope: 'component', mode: 'override', value: 8 }
+  ]);
+  assert.equal(unlocked.effectiveValue, 8);
+  assert.equal(unlocked.sourceScope, 'component');
+  assert.equal(unlocked.lockedByScope, null);
+
+  const locked = atelier.resolveEffectiveScopeValue('glass.blur.radius', 20, [
+    { scope: 'global', mode: 'override', value: 20 },
+    { scope: 'application', mode: 'lock', value: 14 },
+    { scope: 'component', mode: 'override', value: 8 }
+  ]);
+  assert.equal(locked.effectiveValue, 14);
+  assert.equal(locked.sourceScope, 'application');
+  assert.equal(locked.lockedByScope, 'application');
+
+  const ior = atelier.BUILTIN_ATELIER_PARAMETERS.find((p) => p.id === 'glass.material.ior');
+  const curve = atelier.computeSensitivityCurve(ior, 9);
+  assert.equal(curve.measurementKind, 'MODEL_ESTIMATE');
+  assert.equal(curve.points.length, 9);
+  assert.equal(curve.points[0].paramValue, ior.min);
+  assert.equal(curve.points[8].paramValue, ior.max);
+});
