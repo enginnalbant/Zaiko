@@ -19,15 +19,24 @@ import {
   compileNovaVisualState,
   createConfigFromStyle,
   createDefaultNovaConfig,
+  createNovaObsidianDefaultConfig,
   parseNovaPresetJson,
   probeNovaHardware,
   type CompiledNovaOutput,
   type NovaHardwareCapabilities,
   type NovaPluginManifest,
   type NovaQualityProfileId,
+  type NovaV2ExtensionState,
   type NovaVersionedPreset,
   type NovaVisualConfig
 } from './core-engines';
+import {
+  NOVA_FLAGSHIP_GLASS_FAMILIES,
+  compileProceduralMaterialNodes,
+  type FlagshipMaterialFamily,
+  type NovaEffectStackLayer,
+  type ProceduralMaterialNode
+} from './v2-architecture';
 import './nova-visual-engine.css';
 
 interface NovaVisualContextValue {
@@ -43,6 +52,14 @@ interface NovaVisualContextValue {
   undo: () => void;
   redo: () => void;
   selectStyle: (styleId: string) => void;
+  applyFlagshipFamily: (familyId: FlagshipMaterialFamily['id']) => void;
+  applyNovaObsidianDefault: () => void;
+  patchV2: (updater: Partial<NovaV2ExtensionState> | ((prev: NovaV2ExtensionState) => NovaV2ExtensionState)) => void;
+  updateEffectStackLayer: (layerId: string, patch: Partial<NovaEffectStackLayer>) => void;
+  reorderEffectStackLayer: (layerId: string, dir: -1 | 1) => void;
+  addEffectStackLayer: (effectId: string) => void;
+  removeEffectStackLayer: (layerId: string) => void;
+  updateProceduralNode: (nodeId: string, patch: Partial<ProceduralMaterialNode>) => void;
   setQualityProfile: (profile: NovaQualityProfileId) => void;
   toggleEffect: (effectId: string) => void;
   setEffectIntensity: (effectId: string, intensity: number) => void;
@@ -66,10 +83,18 @@ const NovaVisualContext = createContext<NovaVisualContextValue | null>(null);
 
 const BUILTIN_CURATED_PRESETS: NovaVersionedPreset[] = [
   {
-    id: 'preset_nova_liquid',
-    name: 'NovaOS Liquid Flagship',
+    id: 'preset_nova_obsidian_default',
+    name: 'Nova Obsidian (Premium Default)',
     version: '2.0.0',
-    createdAtIso: '2026-12-07T00:00:00Z',
+    createdAtIso: '2026-12-08T00:00:00Z',
+    author: 'Nova Visual Engine 2.0',
+    config: createNovaObsidianDefaultConfig()
+  },
+  {
+    id: 'preset_nova_liquid',
+    name: 'NovaOS Fluid Glass Flagship',
+    version: '2.0.0',
+    createdAtIso: '2026-12-08T00:00:00Z',
     author: 'Nova Visual Core',
     config: createConfigFromStyle('liquid-glass', { qualityProfile: 'high' })
   },
@@ -77,7 +102,7 @@ const BUILTIN_CURATED_PRESETS: NovaVersionedPreset[] = [
     id: 'preset_prism_diamond',
     name: 'Elmas Prizma Ultra (IOR 2.42)',
     version: '2.0.0',
-    createdAtIso: '2026-12-07T00:00:00Z',
+    createdAtIso: '2026-12-08T00:00:00Z',
     author: 'Nova Optical Lab',
     config: createConfigFromStyle('diamond', { qualityProfile: 'ultra' })
   },
@@ -85,7 +110,7 @@ const BUILTIN_CURATED_PRESETS: NovaVersionedPreset[] = [
     id: 'preset_titanium_pro',
     name: 'Titanyum Endüstriyel İstasyon',
     version: '2.0.0',
-    createdAtIso: '2026-12-07T00:00:00Z',
+    createdAtIso: '2026-12-08T00:00:00Z',
     author: 'Zaiko Industrial',
     config: createConfigFromStyle('titanium', { qualityProfile: 'balanced' })
   },
@@ -93,7 +118,7 @@ const BUILTIN_CURATED_PRESETS: NovaVersionedPreset[] = [
     id: 'preset_holo_aurora',
     name: 'Holografik Aurora Stüdyo',
     version: '2.0.0',
-    createdAtIso: '2026-12-07T00:00:00Z',
+    createdAtIso: '2026-12-08T00:00:00Z',
     author: 'Nova Atmosphere',
     config: createConfigFromStyle('holographic-glass', { qualityProfile: 'high', activeAmbientAnimation: 'spectral-shift' })
   },
@@ -101,7 +126,7 @@ const BUILTIN_CURATED_PRESETS: NovaVersionedPreset[] = [
     id: 'preset_eco_matte',
     name: 'Eco Batarya Dostu Mat Cam',
     version: '2.0.0',
-    createdAtIso: '2026-12-07T00:00:00Z',
+    createdAtIso: '2026-12-08T00:00:00Z',
     author: 'Nova Adaptive Engine',
     config: createConfigFromStyle('matte-glass', { qualityProfile: 'eco' })
   }
@@ -312,7 +337,7 @@ export const NovaVisualProvider: React.FC<{
   const importPresetJson = useCallback(
     (rawJson: string) => {
       const res = parseNovaPresetJson(rawJson);
-      if (!res.ok) return { ok: false, errorTr: res.errorTr };
+      if (res.ok === false) return { ok: false, errorTr: res.errorTr };
       commitConfig(res.config, 'preset:imported', 'CustomizationEngine', { styleId: res.config.styleId });
       return { ok: true };
     },
@@ -354,6 +379,126 @@ export const NovaVisualProvider: React.FC<{
     return () => document.removeEventListener('pointerdown', onPointerDown);
   }, [compiled.rootAttributes, config.animation.reducedMotion]);
 
+  const patchV2 = useCallback(
+    (updater: Partial<NovaV2ExtensionState> | ((prev: NovaV2ExtensionState) => NovaV2ExtensionState)) => {
+      const nextV2 = typeof updater === 'function' ? updater(config.v2) : { ...config.v2, ...updater };
+      commitConfig({ ...config, v2: nextV2 }, 'params:updated', 'NovaV2Runtime');
+    },
+    [commitConfig, config]
+  );
+
+  const applyFlagshipFamily = useCallback(
+    (familyId: FlagshipMaterialFamily['id']) => {
+      const fam = NOVA_FLAGSHIP_GLASS_FAMILIES.find((f) => f.id === familyId);
+      if (!fam) return;
+      const base = createConfigFromStyle(fam.mappedStyleId, config);
+      const next: NovaVisualConfig = {
+        ...base,
+        presetName: fam.nameTr,
+        material: { ...base.material, ...fam.materialPatch },
+        v2: {
+          ...config.v2,
+          flagshipFamilyId: fam.id,
+          blurAlgorithm: fam.recommendedBlur,
+          reflection: { ...config.v2.reflection, technology: fam.recommendedReflection },
+          effectStack: config.v2.effectStack.map((l, idx) =>
+            idx === 0 ? { ...l, detail: fam.name } : idx === 1 ? { ...l, detail: `${fam.recommendedBlur} · ${fam.materialPatch.blurRadius ?? base.material.blurRadius} px` } : l
+          )
+        }
+      };
+      commitConfig(next, 'style:changed', 'MaterialStudio', { familyId });
+    },
+    [commitConfig, config]
+  );
+
+  const applyNovaObsidianDefault = useCallback(() => {
+    commitConfig(createNovaObsidianDefaultConfig(), 'style:changed', 'AppearanceCenter', { profile: 'nova-obsidian' });
+  }, [commitConfig]);
+
+  const updateEffectStackLayer = useCallback(
+    (layerId: string, patch: Partial<NovaEffectStackLayer>) => {
+      const nextStack = config.v2.effectStack.map((l) => (l.id === layerId ? { ...l, ...patch } : l));
+      commitConfig({ ...config, v2: { ...config.v2, effectStack: nextStack } }, 'effect:toggled', 'EffectStudio', { layerId });
+    },
+    [commitConfig, config]
+  );
+
+  const reorderEffectStackLayer = useCallback(
+    (layerId: string, dir: -1 | 1) => {
+      const list = [...config.v2.effectStack];
+      const idx = list.findIndex((l) => l.id === layerId);
+      const target = idx + dir;
+      if (idx < 0 || target < 0 || target >= list.length) return;
+      const [moved] = list.splice(idx, 1);
+      list.splice(target, 0, moved);
+      commitConfig({ ...config, v2: { ...config.v2, effectStack: list } }, 'params:updated', 'EffectStudio');
+    },
+    [commitConfig, config]
+  );
+
+  const addEffectStackLayer = useCallback(
+    (effectId: string) => {
+      const def = NOVA_VISUAL_EFFECTS.find((e) => e.id === effectId);
+      if (!def) return;
+      const catMap: Record<string, NovaEffectStackLayer['category']> = {
+        optical: 'Optical',
+        light: 'Light',
+        surface: 'Surface',
+        depth: 'Material',
+        color: 'Lighting',
+        interactive: 'Light'
+      };
+      const newLayer: NovaEffectStackLayer = {
+        id: `layer_${Date.now().toString(36)}`,
+        effectId: def.id,
+        label: def.nameTr,
+        detail: `${def.name} · ${def.defaultIntensity}%`,
+        category: catMap[def.category] || 'Optical',
+        enabled: true,
+        intensity: def.defaultIntensity,
+        blendMode: def.category === 'light' ? 'screen' : 'normal',
+        opacity: 85,
+        mask: 'full',
+        animationBinding: 'none',
+        qualityLevel: def.minQuality,
+        gpuCost: def.gpuCost
+      };
+      commitConfig(
+        { ...config, v2: { ...config.v2, effectStack: [...config.v2.effectStack, newLayer] } },
+        'effect:toggled',
+        'EffectStudio',
+        { effectId }
+      );
+    },
+    [commitConfig, config]
+  );
+
+  const removeEffectStackLayer = useCallback(
+    (layerId: string) => {
+      const nextStack = config.v2.effectStack.filter((l) => l.id !== layerId);
+      commitConfig({ ...config, v2: { ...config.v2, effectStack: nextStack } }, 'effect:toggled', 'EffectStudio', { layerId });
+    },
+    [commitConfig, config]
+  );
+
+  const updateProceduralNode = useCallback(
+    (nodeId: string, patch: Partial<ProceduralMaterialNode>) => {
+      const nextNodes = config.v2.proceduralNodes.map((n) => (n.id === nodeId ? { ...n, ...patch } : n));
+      const matPatch = compileProceduralMaterialNodes(nextNodes);
+      commitConfig(
+        {
+          ...config,
+          material: { ...config.material, ...matPatch },
+          v2: { ...config.v2, proceduralNodes: nextNodes, flagshipFamilyId: 'custom' }
+        },
+        'params:updated',
+        'ProceduralMaterialDesigner',
+        { nodeId }
+      );
+    },
+    [commitConfig, config]
+  );
+
   const value = useMemo<NovaVisualContextValue>(
     () => ({
       config,
@@ -368,6 +513,14 @@ export const NovaVisualProvider: React.FC<{
       undo,
       redo,
       selectStyle,
+      applyFlagshipFamily,
+      applyNovaObsidianDefault,
+      patchV2,
+      updateEffectStackLayer,
+      reorderEffectStackLayer,
+      addEffectStackLayer,
+      removeEffectStackLayer,
+      updateProceduralNode,
       setQualityProfile,
       toggleEffect,
       setEffectIntensity,
@@ -398,6 +551,14 @@ export const NovaVisualProvider: React.FC<{
       undo,
       redo,
       selectStyle,
+      applyFlagshipFamily,
+      applyNovaObsidianDefault,
+      patchV2,
+      updateEffectStackLayer,
+      reorderEffectStackLayer,
+      addEffectStackLayer,
+      removeEffectStackLayer,
+      updateProceduralNode,
       setQualityProfile,
       toggleEffect,
       setEffectIntensity,

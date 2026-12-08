@@ -159,6 +159,133 @@ pub fn validate_optical_ior(ior: f32) -> Result<f32, String> {
     Ok(ior)
 }
 
+/* ============================================================================
+   NOVA VISUAL ENGINE 2.0 — MODULAR RUST ARCHITECTURE (Section 6, 7.1, 8, 11)
+   graphics/render_graph · materials · optics · composition/scopes · appearance/color
+   ============================================================================ */
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum FlagshipGlassFamily {
+    ObsidianGlass,
+    OpticalCrystal,
+    SatinDiffusion,
+    PrismaticGlass,
+    FluidGlass,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum BlurAlgorithm {
+    DualKawase,
+    Gaussian,
+    Kawase,
+    Mipmap,
+    Directional,
+    Radial,
+    Bokeh,
+    DepthAware,
+    Anisotropic,
+    Selective,
+    Adaptive,
+    MultiScale,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ColorSpaceStandard {
+    Srgb,
+    DisplayP3, // Distinct from DCI-P3 (D65 white point, sRGB transfer)
+    Rec2020,
+    LinearRgb,
+    ScRgb,
+    Hdr10Pq,
+    Hlg,
+    AcesToneMapping,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum VisualScopeLevel {
+    Global = 1,
+    Workspace = 2,
+    Application = 3,
+    Window = 4,
+    Component = 5,
+    State = 6,
+    Device = 7,
+    Display = 8,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct NovaObsidianProfile {
+    pub name: String,
+    pub family: FlagshipGlassFamily,
+    pub quality: QualityProfileId,
+    pub blur: BlurAlgorithm,
+    pub color_space: ColorSpaceStandard,
+    pub ior: f32,
+    pub shared_render_passes: bool,
+    pub dirty_region_updates: bool,
+}
+
+pub fn nova_obsidian_default_profile() -> NovaObsidianProfile {
+    NovaObsidianProfile {
+        name: "Nova Obsidian".into(),
+        family: FlagshipGlassFamily::ObsidianGlass,
+        quality: QualityProfileId::Balanced,
+        blur: BlurAlgorithm::DualKawase,
+        color_space: ColorSpaceStandard::DisplayP3,
+        ior: 1.48,
+        shared_render_passes: true,
+        dirty_region_updates: true,
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RenderGraphInput {
+    pub blur_radius_px: u32,
+    pub reflection_enabled: bool,
+    pub refraction_enabled: bool,
+    pub fresnel_enabled: bool,
+    pub bloom_enabled: bool,
+    pub dirty_region_updates: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RenderPassSummary {
+    pub id: String,
+    pub active: bool,
+    pub cost_ms: f32,
+}
+
+/// Dynamic Dependency-Solved Render Graph (Section 6.3): automatically skips disabled passes.
+pub fn schedule_dynamic_render_graph(input: &RenderGraphInput) -> Vec<RenderPassSummary> {
+    let needs_depth_normal = input.refraction_enabled || input.reflection_enabled || input.fresnel_enabled;
+    vec![
+        RenderPassSummary { id: "scene-inputs".into(), active: true, cost_ms: if input.dirty_region_updates { 0.18 } else { 0.35 } },
+        RenderPassSummary { id: "scene-capture".into(), active: true, cost_ms: 0.42 },
+        RenderPassSummary { id: "bg-sampling".into(), active: true, cost_ms: 0.24 },
+        RenderPassSummary { id: "blur-pass".into(), active: input.blur_radius_px > 0, cost_ms: 0.72 },
+        RenderPassSummary { id: "depth-normal".into(), active: needs_depth_normal, cost_ms: 0.36 },
+        RenderPassSummary { id: "refraction-pass".into(), active: input.refraction_enabled, cost_ms: 0.68 },
+        RenderPassSummary { id: "reflection-pass".into(), active: input.reflection_enabled, cost_ms: 0.60 },
+        RenderPassSummary { id: "fresnel-specular".into(), active: input.fresnel_enabled, cost_ms: 0.32 },
+        RenderPassSummary { id: "material-comp".into(), active: true, cost_ms: 0.46 },
+        RenderPassSummary { id: "bloom-grading".into(), active: input.bloom_enabled, cost_ms: 0.52 },
+        RenderPassSummary { id: "final-compositor".into(), active: true, cost_ms: 0.28 },
+        RenderPassSummary { id: "display-output".into(), active: true, cost_ms: 0.14 },
+    ]
+}
+
+/// Resolves highest-priority material style across the 8-Scope Hierarchy (Global < ... < Display).
+pub fn resolve_scoped_style(overrides: &[(VisualScopeLevel, &str)], fallback: &str) -> String {
+    overrides
+        .iter()
+        .max_by_key(|(scope, _)| *scope)
+        .map(|(_, style)| (*style).to_string())
+        .unwrap_or_else(|| fallback.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -194,4 +321,38 @@ mod tests {
         assert!(validate_optical_ior(2.42).is_ok());
         assert!(validate_optical_ior(0.5).is_err());
     }
+
+    #[test]
+    fn nova_v2_obsidian_dynamic_render_graph_and_8_scopes_work() {
+        let obsidian = nova_obsidian_default_profile();
+        assert_eq!(obsidian.family, FlagshipGlassFamily::ObsidianGlass);
+        assert_eq!(obsidian.quality, QualityProfileId::Balanced);
+        assert_eq!(obsidian.blur, BlurAlgorithm::DualKawase);
+        assert_eq!(obsidian.color_space, ColorSpaceStandard::DisplayP3);
+
+        // Dynamic Render Graph must skip Reflection & Bloom passes when disabled
+        let passes = schedule_dynamic_render_graph(&RenderGraphInput {
+            blur_radius_px: 20,
+            reflection_enabled: false,
+            refraction_enabled: true,
+            fresnel_enabled: true,
+            bloom_enabled: false,
+            dirty_region_updates: true,
+        });
+        assert_eq!(passes.len(), 12);
+        assert!(!passes.iter().find(|p| p.id == "reflection-pass").unwrap().active);
+        assert!(!passes.iter().find(|p| p.id == "bloom-grading").unwrap().active);
+        assert!(passes.iter().find(|p| p.id == "refraction-pass").unwrap().active);
+
+        // 8-Scope Cascade: Component override (glossy-glass on Dock) beats Global (smoked-glass)
+        let resolved_dock = resolve_scoped_style(
+            &[
+                (VisualScopeLevel::Global, "smoked-glass"),
+                (VisualScopeLevel::Component, "glossy-glass"),
+            ],
+            "smoked-glass",
+        );
+        assert_eq!(resolved_dock, "glossy-glass");
+    }
 }
+

@@ -3,17 +3,63 @@ package com.example.design.liquidglass
 import androidx.compose.runtime.Immutable
 
 /**
- * NOVA VISUAL ENGINE — ANDROID NATIVE JETPACK COMPOSE PARITY LAYER
- * Synchronizes Android with Zaiko/NovaOS's Modular Visual Rendering & Interaction System:
- *  - 4 Visual Style Categories (Glass, Physical, Geometric, Atmosphere)
- *  - 4 Hardware Quality Profiles (Eco, Balanced, High, Ultra) with GPU Effect Budgets
- *  - Composable Visual Effects independent of base material preset
+ * NOVA VISUAL ENGINE 2.0 — ANDROID NATIVE JETPACK COMPOSE PARITY LAYER
+ * Synchronizes Android with Zaiko/NovaOS's 5-Product Visual Rendering Platform:
+ *  - Nova Obsidian Default Profile (Smoked Optical Glass · Balanced · Dark · Subtle Motion)
+ *  - 5 Flagship Glass Families + Physical Material separation
+ *  - 12 Blur Algorithms, 8 Scope Levels, Display P3 / Rec.2020 / HDR10 / ACES Color Management
+ *  - Dynamic Dependency-Solved Render Graph pass planner & GPU Effect Budget Gate
  */
 enum class NovaStyleCategory(val titleTr: String) {
     GLASS("Cam Tabanlı Stiller"),
     PHYSICAL("Fiziksel Materyaller"),
     GEOMETRIC("Geometrik & Yüzey Stilleri"),
     ATMOSPHERE("Işık & Atmosfer Stilleri")
+}
+
+enum class NovaFlagshipFamily(val titleTr: String, val mappedStyleId: String) {
+    OBSIDIAN_GLASS("Nova Obsidian • Füme Optik Cam", "smoked-glass"),
+    OPTICAL_CRYSTAL("Optik Kristal (K9)", "crystal-glass"),
+    SATIN_DIFFUSION("Saten Difüzyon", "satin-glass"),
+    PRISMATIC_GLASS("Prizmatik Spektral Cam", "prism-glass"),
+    FLUID_GLASS("Akışkan Sıvı Cam", "liquid-glass")
+}
+
+enum class NovaBlurAlgorithm(val label: String) {
+    DUAL_KAWASE("Dual Kawase Blur"),
+    GAUSSIAN("Gaussian Blur"),
+    KAWASE("Kawase Blur"),
+    MIPMAP("Mipmap Blur"),
+    DIRECTIONAL("Directional Blur"),
+    RADIAL("Radial Blur"),
+    BOKEH("Bokeh Blur"),
+    DEPTH_AWARE("Depth-aware Blur"),
+    ANISOTROPIC("Anisotropic Blur"),
+    SELECTIVE("Selective Blur"),
+    ADAPTIVE("Adaptive Blur"),
+    MULTI_SCALE("Multi-scale Blur")
+}
+
+enum class NovaColorSpaceStandard(val label: String, val isHdr: Boolean) {
+    SRGB("sRGB", false),
+    DISPLAY_P3("Display P3 (D65 ≠ DCI-P3)", false),
+    REC_2020("Rec. 2020", true),
+    LINEAR_RGB("Linear RGB", false),
+    SCRGB("scRGB", true),
+    HDR10_PQ("HDR10 / PQ", true),
+    HLG("HLG", true),
+    ACES_TONEMAP("ACES Tone Mapping", true)
+}
+
+enum class NovaVisualScopeLevel(val precedence: Int) {
+    GLOBAL(1),
+    WORKSPACE(2),
+    APPLICATION(3),
+    WINDOW(4),
+    COMPONENT(5),
+    STATE(6),
+    DEVICE(7),
+    DISPLAY(8)
 }
 
 enum class NovaQualityProfile(
@@ -43,15 +89,18 @@ data class NovaVisualMaterialProfile(
     val styleId: String,
     val nameTr: String,
     val category: NovaStyleCategory,
-    val ior: Float = 1.52f,
-    val dispersion: Float = 0.28f,
-    val roughness: Float = 0.16f,
-    val metalness: Float = 0.0f,
-    val blurDp: Float = 24f,
-    val qualityProfile: NovaQualityProfile = NovaQualityProfile.HIGH,
+    val flagshipFamily: NovaFlagshipFamily? = null,
+    val blurAlgorithm: NovaBlurAlgorithm = NovaBlurAlgorithm.DUAL_KAWASE,
+    val colorSpace: NovaColorSpaceStandard = NovaColorSpaceStandard.DISPLAY_P3,
+    val ior: Float = 1.48f,
+    val dispersion: Float = 0.18f,
+    val roughness: Float = 0.18f,
+    val metalness: Float = 0.04f,
+    val blurDp: Float = 20f,
+    val qualityProfile: NovaQualityProfile = NovaQualityProfile.BALANCED,
     val effects: List<NovaOpticalEffectLayer> = emptyList()
 ) {
-    /** L4/L9 Effect Budget Enforcement matching Web/Windows/Rust exact caps */
+    /** Effect Budget Enforcement matching Web/Windows/Rust exact caps */
     fun activeEffectsWithinBudget(powerSaver: Boolean = false): List<NovaOpticalEffectLayer> {
         val cap = if (powerSaver) (qualityProfile.maxEffectBudget * 0.65f).toInt() else qualityProfile.maxEffectBudget
         var used = 0
@@ -65,22 +114,69 @@ data class NovaVisualMaterialProfile(
         }
         return admitted
     }
+
+    /** Dynamic Render Graph pass pruning: disabled passes are skipped on GPU */
+    fun activeRenderGraphPasses(): List<String> {
+        val activeIds = activeEffectsWithinBudget().map { it.id }.toSet()
+        val passes = mutableListOf("scene-inputs", "scene-capture", "bg-sampling")
+        if (blurDp > 0f) passes += "blur-pass:${blurAlgorithm.name}"
+        val needsDepth = "refraction" in activeIds || "reflection" in activeIds || "fresnel" in activeIds
+        if (needsDepth) passes += "depth-normal"
+        if ("refraction" in activeIds) passes += "refraction-pass"
+        if ("reflection" in activeIds) passes += "reflection-pass"
+        if ("fresnel" in activeIds) passes += "fresnel-specular"
+        passes += "material-comp"
+        if ("bloom" in activeIds) passes += "bloom-grading"
+        passes += "final-compositor"
+        passes += "display-output:${colorSpace.name}"
+        return passes
+    }
 }
 
 object NovaVisualEnginePresets {
+    /** Section 11 Default Premium Profile: Nova Obsidian */
+    val NovaObsidianDefault = NovaVisualMaterialProfile(
+        styleId = "smoked-glass",
+        nameTr = "Nova Obsidian (Default)",
+        category = NovaStyleCategory.GLASS,
+        flagshipFamily = NovaFlagshipFamily.OBSIDIAN_GLASS,
+        blurAlgorithm = NovaBlurAlgorithm.DUAL_KAWASE,
+        colorSpace = NovaColorSpaceStandard.DISPLAY_P3,
+        ior = 1.48f,
+        dispersion = 0.18f,
+        roughness = 0.18f,
+        metalness = 0.04f,
+        blurDp = 20f,
+        qualityProfile = NovaQualityProfile.BALANCED,
+        effects = listOf(
+            NovaOpticalEffectLayer("refraction", "Subtle Refraction", 8),
+            NovaOpticalEffectLayer("fresnel", "Fresnel Edge Reflection", 5),
+            NovaOpticalEffectLayer("reflection", "Environment Reflection", 6),
+            NovaOpticalEffectLayer("bloom", "Selective Bloom", 7)
+        )
+    )
+
+    val OpticalCrystal = NovaVisualMaterialProfile(
+        styleId = "crystal-glass",
+        nameTr = "Optik Kristal (K9)",
+        category = NovaStyleCategory.GLASS,
+        flagshipFamily = NovaFlagshipFamily.OPTICAL_CRYSTAL,
+        ior = 1.56f,
+        dispersion = 0.34f,
+        roughness = 0.04f,
+        blurDp = 14f,
+        qualityProfile = NovaQualityProfile.HIGH
+    )
+
     val LiquidGlass = NovaVisualMaterialProfile(
         styleId = "liquid-glass",
-        nameTr = "Sıvı Cam (Liquid Glass)",
+        nameTr = "Akışkan Sıvı Cam (Fluid Glass)",
         category = NovaStyleCategory.GLASS,
+        flagshipFamily = NovaFlagshipFamily.FLUID_GLASS,
         ior = 1.52f,
-        dispersion = 0.32f,
-        roughness = 0.08f,
-        effects = listOf(
-            NovaOpticalEffectLayer("refraction", "Işık Kırılması", 8),
-            NovaOpticalEffectLayer("fresnel", "Fresnel Kenar Yansıması", 5),
-            NovaOpticalEffectLayer("rim-lighting", "Kenar Aydınlatması", 4),
-            NovaOpticalEffectLayer("touch-ripple", "Dokunuş Dalgası", 5)
-        )
+        dispersion = 0.44f,
+        roughness = 0.06f,
+        qualityProfile = NovaQualityProfile.HIGH
     )
 
     val Diamond = NovaVisualMaterialProfile(
@@ -91,32 +187,6 @@ object NovaVisualEnginePresets {
         dispersion = 0.92f,
         roughness = 0.02f,
         metalness = 0.14f,
-        qualityProfile = NovaQualityProfile.ULTRA,
-        effects = listOf(
-            NovaOpticalEffectLayer("refraction", "Işık Kırılması", 8),
-            NovaOpticalEffectLayer("dispersion", "Dalga Boyu Ayrışması", 9),
-            NovaOpticalEffectLayer("caustics", "Kostik Desenler", 12)
-        )
-    )
-
-    val Titanium = NovaVisualMaterialProfile(
-        styleId = "titanium",
-        nameTr = "Titanyum Yüzey",
-        category = NovaStyleCategory.PHYSICAL,
-        ior = 1.95f,
-        dispersion = 0.0f,
-        roughness = 0.32f,
-        metalness = 0.84f,
-        qualityProfile = NovaQualityProfile.BALANCED
-    )
-
-    val NeonGlass = NovaVisualMaterialProfile(
-        styleId = "neon-glass",
-        nameTr = "Neon Işıklı Cam",
-        category = NovaStyleCategory.ATMOSPHERE,
-        ior = 1.54f,
-        dispersion = 0.26f,
-        roughness = 0.12f,
-        qualityProfile = NovaQualityProfile.HIGH
+        qualityProfile = NovaQualityProfile.ULTRA
     )
 }

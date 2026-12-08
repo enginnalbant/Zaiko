@@ -75,7 +75,7 @@ const NAV_ITEMS: Array<{ id: NavRouteId; labelTr: string; shortTr: string; icon:
   { id: 'ai', labelTr: 'Zaiko AI Asistanı', shortTr: 'Zaiko AI', icon: ZaikoSvgIcons.AiSpark },
   { id: 'sync', labelTr: 'Senkronizasyon & Cihaz', shortTr: 'Eşitleme', icon: ZaikoSvgIcons.SyncHub },
   { id: 'graph', labelTr: 'Veritabanı & Çift Graf', shortTr: 'Çift Graf', icon: ZaikoSvgIcons.DualGraph },
-  { id: 'studio', labelTr: 'Nova Visual Engine Stüdyo', shortTr: 'Nova Stüdyo', icon: ZaikoSvgIcons.DisplayStudio }
+  { id: 'studio', labelTr: 'Nova Visual Engine 2.0', shortTr: 'Nova 2.0', icon: ZaikoSvgIcons.DisplayStudio }
 ];
 
 const SIMULATED_VIEWPORTS: Array<{ id: string; labelTr: string; width: number | null; height: number | null; pointer: 'coarse' | 'fine'; platform: 'ANDROID' | 'WEB' | 'WINDOWS' }> = [

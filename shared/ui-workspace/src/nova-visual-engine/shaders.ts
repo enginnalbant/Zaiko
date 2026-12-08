@@ -24,6 +24,8 @@ export interface NovaShaderUniforms {
   tintAlpha: number; // 0..1
   accentRgb: [number, number, number];
   patternMode: number; // 0=glass, 1=metallic, 2=carbon, 3=prism/holo, 4=water/caustic, 5=diamond/facet
+  spatial3D?: boolean;
+  microSurface?: number; // 0..1 subtle micro-surface detail
 }
 
 /** Authentic WebGPU WGSL Optical Material Shader (SDF Rounded Lens + Snell IOR + Dispersion + Fresnel + Caustics) */
@@ -139,6 +141,8 @@ uniform vec3 uTint;
 uniform float uTintAlpha;
 uniform vec3 uAccent;
 uniform float uPatternMode;
+uniform float uSpatial3D;
+uniform float uMicroSurface;
 
 float sdRoundBox(vec2 p, vec2 b, float r) {
   vec2 q = abs(p) - b + r;
@@ -177,7 +181,15 @@ void main() {
   // Lens center softly tracks pointer with magnetic spring offset
   vec2 lensCenter = ptr * 0.16;
   vec2 lp = p - lensCenter;
-  vec2 boxHalf = vec2(0.46, 0.30);
+  if (uSpatial3D > 0.5) {
+    // 3D Spatial Material System: interactive yaw/pitch perspective tilt + extruded glass slab feel
+    float yaw = ptr.x * 0.65 + sin(uTime * 0.55) * 0.22;
+    float pitch = ptr.y * 0.55 + cos(uTime * 0.45) * 0.14;
+    float persp = 1.0 + lp.x * yaw * 0.55 + lp.y * pitch * 0.45;
+    lp = lp / max(0.55, persp);
+    lp.x *= 1.0 + abs(yaw) * 0.18;
+  }
+  vec2 boxHalf = uSpatial3D > 0.5 ? vec2(0.42, 0.28) : vec2(0.46, 0.30);
   float cornerR = uPatternMode > 4.5 ? 0.04 : 0.11;
   float d = sdRoundBox(lp, boxHalf, cornerR);
 
@@ -200,7 +212,7 @@ void main() {
       sdRoundBox(lp + eps.yx, boxHalf, cornerR) - sdRoundBox(lp - eps.yx, boxHalf, cornerR)
     ) + vec2(0.0001));
 
-    // Procedural surface normal perturbation for Carbon, Brushed Metal, Water, Diamond Facets
+    // Procedural surface normal perturbation for Carbon, Brushed Metal, Water, Diamond Facets + Subtle Micro-Surface
     if (uPatternMode > 0.5 && uPatternMode < 1.5) {
       grad.y += sin(lp.y * 190.0) * 0.18;
     } else if (uPatternMode > 1.5 && uPatternMode < 2.5) {
@@ -212,6 +224,10 @@ void main() {
     } else if (uPatternMode > 4.5) {
       vec2 facet = floor(lp * 9.0) / 9.0;
       grad = normalize(grad + sin(facet * 28.0) * 0.45);
+    }
+    if (uMicroSurface > 0.01) {
+      float microGrain = sin(lp.x * 130.0 + lp.y * 92.0) * cos(lp.y * 140.0 - lp.x * 78.0);
+      grad += vec2(microGrain) * uMicroSurface * 0.18;
     }
 
     vec2 nxy = grad * (1.0 - bevelT) * mix(0.35, 1.0, uBevelDepth);
@@ -354,7 +370,7 @@ export class NovaShaderPreviewRenderer {
       const names = [
         'uResolution', 'uPointer', 'uTime', 'uIor', 'uDispersion', 'uRoughness', 'uMetalness',
         'uFresnel', 'uSpecular', 'uCaustics', 'uIridescence', 'uBevelDepth', 'uLightAngle',
-        'uBloom', 'uTint', 'uTintAlpha', 'uAccent', 'uPatternMode'
+        'uBloom', 'uTint', 'uTintAlpha', 'uAccent', 'uPatternMode', 'uSpatial3D', 'uMicroSurface'
       ];
       for (const n of names) {
         this.locs[n] = gl.getUniformLocation(prog, n);
@@ -418,6 +434,8 @@ export class NovaShaderPreviewRenderer {
       gl.uniform1f(this.locs.uTintAlpha, u.tintAlpha);
       gl.uniform3f(this.locs.uAccent, u.accentRgb[0], u.accentRgb[1], u.accentRgb[2]);
       gl.uniform1f(this.locs.uPatternMode, u.patternMode);
+      gl.uniform1f(this.locs.uSpatial3D, u.spatial3D ? 1.0 : 0.0);
+      gl.uniform1f(this.locs.uMicroSurface, u.microSurface ?? 0.08);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       return;
     }

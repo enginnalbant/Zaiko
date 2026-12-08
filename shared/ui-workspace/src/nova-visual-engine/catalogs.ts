@@ -164,6 +164,7 @@ export type GeometryClipKind =
   | 'inflated'
   | 'folded'
   | 'fractured'
+  | 'faceted'
   | 'layered';
 
 export interface VisualStyleDefinition {

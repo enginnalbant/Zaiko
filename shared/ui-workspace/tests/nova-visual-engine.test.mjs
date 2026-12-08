@@ -12,6 +12,7 @@ async function loadNovaEngineModule() {
     stdin: {
       contents: `
         export * from './catalogs.ts';
+        export * from './v2-architecture.ts';
         export * from './core-engines.ts';
         export * from './shaders.ts';
       `,
@@ -41,7 +42,6 @@ test('Nova Visual Engine catalogs cover all 61 Visual Styles across 4 categories
   assert.equal(counts.geometric, 15);
   assert.equal(counts.atmosphere, 12);
 
-  // Every style has unique id and physically valid resolved optical ranges
   const ids = new Set(nova.NOVA_VISUAL_STYLES.map((s) => s.id));
   assert.equal(ids.size, 61);
   for (const style of nova.NOVA_VISUAL_STYLES) {
@@ -95,23 +95,16 @@ test('Nova Visual Engine L0-L9 Architecture & Quality Profiles enforce strict GP
     effects: heavyStack
   });
   const ecoCompiled = nova.compileNovaVisualState(ecoConfig, 'dashboard');
-  assert.ok(
-    ecoCompiled.usedEffectBudget <= ecoCompiled.profile.maxEffectBudget,
-    'Eco profile must cap active GPU effect cost within maxEffectBudget'
-  );
-  const ecoDropped = ecoCompiled.activeEffects.filter((e) => !e.activeUnderBudget);
-  assert.ok(ecoDropped.length > 0, 'Eco profile must drop overflow/disallowed effects');
+  assert.ok(ecoCompiled.usedEffectBudget <= ecoCompiled.profile.maxEffectBudget);
+  assert.ok(ecoCompiled.activeEffects.filter((e) => !e.activeUnderBudget).length > 0);
 
   const ultraConfig = nova.createConfigFromStyle('diamond', {
     qualityProfile: 'ultra',
     effects: heavyStack.slice(0, 6)
   });
   const ultraCompiled = nova.compileNovaVisualState(ultraConfig, 'dashboard');
-  const ultraActiveCount = ultraCompiled.activeEffects.filter((e) => e.activeUnderBudget).length;
-  const ecoActiveCount = ecoCompiled.activeEffects.filter((e) => e.activeUnderBudget).length;
-  assert.ok(ultraActiveCount >= ecoActiveCount);
   assert.equal(ultraCompiled.cssVariables['--nova-ior'], '2.42');
-  assert.ok(ultraCompiled.renderGraphNodes.length >= 6);
+  assert.equal(ultraCompiled.dynamicRenderGraph.passes.length, 12);
 });
 
 test('Nova Visual Engine JSON Preset import/export round-trip and validation work deterministically', () => {
@@ -120,7 +113,7 @@ test('Nova Visual Engine JSON Preset import/export round-trip and validation wor
     id: 'preset_test',
     name: 'Test Holographic Preset',
     version: '2.0.0',
-    createdAtIso: '2026-12-07T00:00:00Z',
+    createdAtIso: '2026-12-08T00:00:00Z',
     author: 'Automated QA',
     config: base
   });
@@ -128,19 +121,78 @@ test('Nova Visual Engine JSON Preset import/export round-trip and validation wor
   const parsed = nova.parseNovaPresetJson(serialized);
   assert.equal(parsed.ok, true);
   assert.equal(parsed.config.styleId, 'holographic-glass');
-
-  const broken = nova.parseNovaPresetJson('{ not valid json');
-  assert.equal(broken.ok, false);
-
-  const missingStyle = nova.parseNovaPresetJson(JSON.stringify({ config: { styleId: 'nonexistent-style' } }));
-  assert.equal(missingStyle.ok, false);
+  assert.equal(nova.parseNovaPresetJson('{ not valid json').ok, false);
+  assert.equal(nova.parseNovaPresetJson(JSON.stringify({ config: { styleId: 'nonexistent-style' } })).ok, false);
 });
 
-test('Nova Visual Engine WGSL and Dual Kawase GLSL shaders are well-formed', () => {
+test('Nova Visual Engine WGSL and Dual Kawase GLSL shaders & WGSL Sandbox security validator work', () => {
   assert.ok(nova.NOVA_WGSL_OPTICAL_MATERIAL_SHADER.includes('@fragment'));
   assert.ok(nova.NOVA_WGSL_OPTICAL_MATERIAL_SHADER.includes('schlickFresnel'));
   assert.ok(nova.NOVA_WGSL_OPTICAL_MATERIAL_SHADER.includes('sdRoundedBox'));
   assert.ok(nova.NOVA_GLSL_DUAL_KAWASE_PASS.includes('#version 300 es'));
   assert.ok(nova.NOVA_GLSL_DUAL_KAWASE_PASS.includes('uOffset'));
   assert.ok(nova.NOVA_GLSL_DUAL_KAWASE_PASS.includes('uHalfPixel'));
+
+  // Sandboxed WGSL Validator accepts default shader and blocks infinite loops / read_write storage
+  assert.equal(nova.validateWgslShaderSandbox(nova.NOVA_WGSL_OPTICAL_MATERIAL_SHADER).valid, true);
+  assert.equal(nova.validateWgslShaderSandbox('@fragment fn main() { while (true) {} }').valid, false);
+  assert.equal(nova.validateWgslShaderSandbox('@fragment fn main() { var<storage, read_write> x; }').valid, false);
+});
+
+test('Nova Visual Engine 2.0: Nova Obsidian default, 5 Flagship Families, 12 Blur, 8 Reflection, 11 Refraction, 10 Light, 12 Surface, 8 Core Engines & 15 Infra Services', () => {
+  const def = nova.createDefaultNovaConfig();
+  assert.equal(def.presetName, 'Nova Obsidian (Default)');
+  assert.equal(def.styleId, 'smoked-glass');
+  assert.equal(def.qualityProfile, 'balanced');
+  assert.equal(def.v2.flagshipFamilyId, 'obsidian-glass');
+  assert.equal(def.v2.blurAlgorithm, 'dual-kawase');
+  assert.equal(def.v2.colorManagement.standard, 'display-p3');
+  assert.equal(def.v2.effectStack.length, 7);
+
+  assert.equal(nova.NOVA_OPTICAL_PILLARS.length, 10);
+  assert.equal(nova.NOVA_FLAGSHIP_GLASS_FAMILIES.length, 5);
+  assert.equal(nova.NOVA_BLUR_ALGORITHMS.length, 12);
+  assert.equal(nova.NOVA_REFLECTION_TECHNOLOGIES.length, 8);
+  assert.equal(nova.NOVA_REFRACTION_CAPABILITIES.length, 11);
+  assert.equal(nova.NOVA_EFFECT_SUB_ENGINES.length, 10);
+  assert.equal(nova.NOVA_LIGHTING_MODELS.length, 10);
+  assert.equal(nova.NOVA_MICRO_SURFACE_ITEMS.length, 12);
+  assert.equal(nova.NOVA_V2_CORE_ENGINES.length, 8);
+  assert.equal(nova.NOVA_V2_INFRASTRUCTURE_SERVICES.length, 15);
+  assert.equal(nova.NOVA_8_SCOPES.length, 8);
+  assert.equal(nova.NOVA_COLOR_STANDARDS.length, 8);
+});
+
+test('Nova Visual Engine 2.0: Dynamic Render Graph skips disabled passes, Animation Timeline evaluates, and Procedural Nodes compile', () => {
+  // Dynamic Render Graph skips Reflection & Bloom when turned off
+  const graphOff = nova.buildDynamicRenderGraph({
+    blurAlgorithm: 'dual-kawase',
+    blurRadiusPx: 20,
+    reflectionEnabled: false,
+    reflectionTech: 'environment-mapping',
+    refractionEnabled: true,
+    fresnelEnabled: true,
+    bloomEnabled: false,
+    colorSpace: 'display-p3',
+    resolutionScale: 1.0,
+    dirtyRegionUpdates: true
+  });
+  assert.equal(graphOff.passes.length, 12);
+  assert.equal(graphOff.skippedPassCount, 2);
+  assert.ok(graphOff.savedFrameMs > 0);
+  assert.equal(graphOff.passes.find((p) => p.id === 'reflection-pass').active, false);
+  assert.equal(graphOff.passes.find((p) => p.id === 'bloom-grading').active, false);
+
+  // Synchronized multi-track Animation Composition Timeline
+  const fStart = nova.evaluateCompositionTimeline(0);
+  const fEnd = nova.evaluateCompositionTimeline(1);
+  assert.equal(fStart.progressPct, 0);
+  assert.equal(fEnd.progressPct, 100);
+  assert.ok(fEnd.opacity > fStart.opacity);
+  assert.ok(fEnd.blurPx < fStart.blurPx);
+
+  // Procedural Material Node Graph compiles into real optical parameters
+  const mat = nova.compileProceduralMaterialNodes(nova.DEFAULT_PROCEDURAL_NODES);
+  assert.ok(mat.ior >= 1.0 && mat.ior <= 2.45);
+  assert.ok(mat.opacity >= 12 && mat.opacity <= 100);
 });

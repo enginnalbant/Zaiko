@@ -1,918 +1,1693 @@
 /**
- * NOVA VISUAL ENGINE STUDIO — MODULAR VISUAL EXPERIENCE PLATFORM CONTROL CENTER
+ * NOVA VISUAL ENGINE 2.0 — 5-PRODUCT MODULAR APPEARANCE & RENDERING STUDIO
  *
- * Full-featured interactive engineering studio exposing:
- *  1) 61 Visual Styles (Glass · Physical · Geometric · Light & Atmosphere) + Live WebGL2/WGSL Optical Shader Preview
- *  2) 94 Composable Visual Effects Stack Editor with GPU Effect Budgeting
- *  3) 68 Animations & 11 Timing Curves + Harmonic Spring Physics Lab & Window State Choreography
- *  4) Advanced Parameters (Material · Edge · Light · Depth · 10 Smart Adaptive Toggles)
- *  5) Draggable A/B Split-Screen Live Comparator + L0–L9 Render & Material Graph + WGSL/GLSL Shader Inspector
- *  6) Eco/Balanced/High/Ultra Quality Profiles + Per-Route Profiles + Undo/Redo + JSON Import/Export + Plugin SDK
+ * Product Pillars (Section 12):
+ *  1. Material Studio   — 5 Flagship Glass Families, 10 Optical Pillars, 61 Visual Styles (Glass vs Physical),
+ *                         Procedural Material Node Designer, 2D/3D Spatial WebGL2 Stage, 10 Lighting Models & 12 Micro-Surface
+ *  2. Effect Studio     — Photoshop-Style Layered Effect Stack (Reorder, Blend, Mask, Anim Binding),
+ *                         12 Blur Algorithms + 8 Flags, 8 Reflection Techs + 10 Params, 11 Refraction Modes, 94 Composable Effects
+ *  3. Motion Studio     — 4 Animation Systems (Material/UI/Physical/Light), Synchronized Multi-Track Composition Timeline
+ *                         with Play/Pause/Scrub Live Preview, 68 Animations, Harmonic Spring & 11 Curves, State Machine
+ *  4. Visual Runtime    — 8 Consolidated Core Engines + Rust Crate Map, 15 Infrastructure Services,
+ *                         Dynamic Dependency-Solved 12-Pass Render Graph, Visual Performance Profiler, Sandboxed WGSL Playground
+ *  5. Appearance Center — Nova Obsidian Default Profile, 8-Scope Hierarchy (Live Dock/Window/Notification Overrides),
+ *                         Color Management (sRGB, Display P3 != DCI-P3, Rec.2020, Linear, scRGB, HDR10/PQ, HLG, ACES),
+ *                         A/B Comparator, Quality Profiles (Eco/Balanced/High/Ultra), Adaptive AI, Presets, JSON & Plugin SDK
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ANIMATION_CATEGORIES,
-  EFFECT_CATEGORIES,
   NOVA_ANIMATIONS,
   NOVA_VISUAL_EFFECTS,
   NOVA_VISUAL_STYLES,
   STATE_CHOREOGRAPHY_TABLE,
   TIMING_CURVES,
-  VISUAL_STYLE_CATEGORIES,
   type AnimationCategory,
   type EffectCategory,
   type TimingCurveId,
   type VisualStyleCategory
 } from './catalogs';
 import {
-  NOVA_ARCHITECTURE_LAYERS,
   NOVA_QUALITY_PROFILES,
-  compileNovaVisualState,
-  createConfigFromStyle,
   getCatalogSummaryStats,
   type NovaQualityProfileId
 } from './core-engines';
 import {
   NOVA_GLSL_DUAL_KAWASE_PASS,
   NOVA_WGSL_OPTICAL_MATERIAL_SHADER,
-  NovaShaderPreviewRenderer,
-  type ShaderRendererTelemetry
+  NovaShaderPreviewRenderer
 } from './shaders';
+import {
+  NOVA_8_SCOPES,
+  NOVA_BLUR_ALGORITHMS,
+  NOVA_COLOR_STANDARDS,
+  NOVA_EFFECT_SUB_ENGINES,
+  NOVA_FLAGSHIP_GLASS_FAMILIES,
+  NOVA_LIGHTING_MODELS,
+  NOVA_MICRO_SURFACE_ITEMS,
+  NOVA_OPTICAL_PILLARS,
+  NOVA_REFLECTION_TECHNOLOGIES,
+  NOVA_REFRACTION_CAPABILITIES,
+  NOVA_V2_ANIMATION_SYSTEMS,
+  NOVA_V2_CORE_ENGINES,
+  NOVA_V2_INFRASTRUCTURE_SERVICES,
+  WINDOW_OPEN_COMPOSITION_TRACKS,
+  evaluateCompositionTimeline,
+  validateWgslShaderSandbox,
+  type ColorSpaceStandardId,
+  type EffectBlendMode,
+  type EffectMaskMode
+} from './v2-architecture';
 import { useNovaVisualEngine } from './NovaVisualContext';
-import { GlassSwitch, LiquidGlassSurface } from '../liquid-glass';
 
-type StudioTabId = 'styles' | 'effects' | 'motion' | 'params' | 'ab-graph' | 'performance';
+type ProductPillarTab = 'material' | 'effect' | 'motion' | 'runtime' | 'appearance';
 
-const ROUTE_OPTIONS = [
+const STYLE_CATEGORIES: Array<{ id: VisualStyleCategory; titleTr: string; count: number; badge: string }> = [
+  { id: 'glass', titleTr: 'A. Cam Tabanlı Stiller', count: 18, badge: 'CAM' },
+  { id: 'physical', titleTr: 'B. Fiziksel Materyaller', count: 16, badge: 'FİZİKSEL' },
+  { id: 'geometric', titleTr: 'C. Geometrik & Yüzey', count: 15, badge: 'GEOMETRİ' },
+  { id: 'atmosphere', titleTr: 'D. Işık & Atmosfer', count: 12, badge: 'ATMOSFER' }
+];
+
+const EFFECT_CATEGORIES: Array<{ id: EffectCategory; titleTr: string; count: number }> = [
+  { id: 'optical', titleTr: 'Optik', count: 15 },
+  { id: 'light', titleTr: 'Işık', count: 19 },
+  { id: 'surface', titleTr: 'Yüzey', count: 20 },
+  { id: 'depth', titleTr: 'Derinlik', count: 14 },
+  { id: 'color', titleTr: 'Renk', count: 13 },
+  { id: 'interactive', titleTr: 'Etkileşim', count: 13 }
+];
+
+const ANIM_CATEGORIES: Array<{ id: AnimationCategory; titleTr: string; count: number }> = [
+  { id: 'ui', titleTr: 'Temel UI', count: 12 },
+  { id: 'liquid', titleTr: 'Sıvı', count: 17 },
+  { id: 'physics', titleTr: 'Fiziksel', count: 15 },
+  { id: 'light', titleTr: 'Işık', count: 12 },
+  { id: 'state', titleTr: 'Pencere/Durum', count: 12 }
+];
+
+const ROUTE_LIST = [
   { id: 'dashboard', labelTr: 'Ana Sayfa Kokpiti' },
   { id: 'inventory', labelTr: 'Stoklar & Barkod' },
   { id: 'procurement', labelTr: 'Satın Alma & Teklif' },
-  { id: 'finance', labelTr: 'Finans • Cari' },
-  { id: 'ai', labelTr: 'Zaiko AI Asistanı' },
-  { id: 'graph', labelTr: 'Veritabanı & Çift Graf' }
+  { id: 'finance', labelTr: 'Finans & Cari' },
+  { id: 'analytics', labelTr: 'Analitik & Raporlar' },
+  { id: 'ai', labelTr: 'Zaiko AI Asistanı' }
 ];
 
-export const NovaVisualStudio: React.FC<{
-  onNotify: (msg: string) => void;
-}> = ({ onNotify }) => {
-  const nova = useNovaVisualEngine();
-  const { config, compiled, hardware } = nova;
+const SliderRow: React.FC<{
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  step?: number;
+  unit?: string;
+  warnAbove?: number;
+  onChange: (val: number) => void;
+}> = ({ label, value, min, max, step = 1, unit = '', warnAbove, onChange }) => (
+  <div className="nova-slider-row">
+    <div className="nova-slider-head">
+      <span>
+        {label}
+        {warnAbove !== undefined && value > warnAbove && (
+          <em style={{ color: '#f59e0b', marginLeft: 6, fontStyle: 'normal', fontSize: '0.68rem' }}>
+            (Temiz Cam Önerisi ≤{warnAbove}{unit})
+          </em>
+        )}
+      </span>
+      <span className="nova-mono-val">
+        {value}
+        {unit}
+      </span>
+    </div>
+    <input
+      type="range"
+      min={min}
+      max={max}
+      step={step}
+      value={value}
+      onChange={(e) => onChange(Number(e.target.value))}
+    />
+  </div>
+);
 
-  const [activeTab, setActiveTab] = useState<StudioTabId>('styles');
+export const NovaVisualStudio: React.FC<{
+  onNotify?: (msg: string) => void;
+}> = ({ onNotify }) => {
+  const {
+    config,
+    compiled,
+    hardware,
+    plugins,
+    togglePlugin,
+    presetsLibrary,
+    canUndo,
+    canRedo,
+    undo,
+    redo,
+    selectStyle,
+    applyFlagshipFamily,
+    applyNovaObsidianDefault,
+    patchV2,
+    updateEffectStackLayer,
+    reorderEffectStackLayer,
+    addEffectStackLayer,
+    removeEffectStackLayer,
+    updateProceduralNode,
+    setQualityProfile,
+    toggleEffect,
+    setEffectIntensity,
+    patchMaterial,
+    patchEdge,
+    patchLighting,
+    patchDepth,
+    patchAnimation,
+    patchAdaptive,
+    setAmbientAnimation,
+    setRouteTransition,
+    setPerRouteStyle,
+    saveCustomPreset,
+    applyPreset,
+    exportPresetJson,
+    importPresetJson,
+    resetToDefault
+  } = useNovaVisualEngine();
+
+  const [activePillar, setActivePillar] = useState<ProductPillarTab>('material');
   const [styleCat, setStyleCat] = useState<VisualStyleCategory>('glass');
   const [styleSearch, setStyleSearch] = useState('');
   const [effectCat, setEffectCat] = useState<EffectCategory>('optical');
+  const [effectSearch, setEffectSearch] = useState('');
   const [animCat, setAnimCat] = useState<AnimationCategory>('liquid');
-  const [playgroundAnim, setPlaygroundAnim] = useState<string>('liquid-morphing');
-  const [playgroundPulse, setPlaygroundPulse] = useState(0);
+  const [selectedLayerId, setSelectedLayerId] = useState<string>('layer_02');
+  const [addLayerEffectId, setAddLayerEffectId] = useState<string>('caustics');
+  const [shaderLang, setShaderLang] = useState<'wgsl' | 'glsl'>('wgsl');
+  const [compareSplitPct, setCompareSplitPct] = useState(50);
+  const [compareStyleA, setCompareStyleA] = useState('smoked-glass');
+  const [compareStyleB, setCompareStyleB] = useState('prism-glass');
+  const [customPresetName, setCustomPresetName] = useState('');
+  const [jsonBuffer, setJsonBuffer] = useState('');
 
-  // A/B Comparison State
-  const [abStyleA, setAbStyleA] = useState<string>('liquid-glass');
-  const [abStyleB, setAbStyleB] = useState<string>('diamond');
-  const [abSplitPct, setAbSplitPct] = useState<number>(50);
-  const [shaderCodeTab, setShaderCodeTab] = useState<'wgsl' | 'kawase'>('wgsl');
-
-  // Preset Save & Import/Export State
-  const [newPresetName, setNewPresetName] = useState('');
-  const [presetJsonBox, setPresetJsonBox] = useState('');
-  const [shaderTelemetry, setShaderTelemetry] = useState<ShaderRendererTelemetry | null>(null);
+  // Motion Studio Synchronized Animation Composition Timeline playback state
+  const [timelinePct, setTimelinePct] = useState(65);
+  const [timelinePlaying, setTimelinePlaying] = useState(false);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const rendererRef = useRef<NovaShaderPreviewRenderer | null>(null);
-  const stats = useMemo(() => getCatalogSummaryStats(), []);
+  const [shaderBackendLabel, setShaderBackendLabel] = useState('WebGL2');
+  const [lastCompileMs, setLastCompileMs] = useState(0);
 
-  // Mount Real WebGL2 Optical Material Shader Canvas inside Studio
+  const stats = useMemo(() => getCatalogSummaryStats(), []);
+  const v2 = config.v2;
+  const wgslCheck = useMemo(() => validateWgslShaderSandbox(v2.customWgslSource), [v2.customWgslSource]);
+  const timelineFrame = useMemo(() => evaluateCompositionTimeline(timelinePct / 100), [timelinePct]);
+
+  // Timeline animation loop when playing
+  useEffect(() => {
+    if (!timelinePlaying) return;
+    let raf = 0;
+    let last = performance.now();
+    const tick = (now: number) => {
+      const dt = (now - last) / 1000;
+      last = now;
+      setTimelinePct((prev) => {
+        const next = prev + dt * 42;
+        return next > 100 ? 0 : next;
+      });
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [timelinePlaying]);
+
+  // Mount live interactive WebGL2 Optical & 3D Spatial Renderer
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const renderer = new NovaShaderPreviewRenderer(canvas, {
       ...compiled.shaderUniforms,
       time: 0,
-      resolution: [canvas.clientWidth || 640, canvas.clientHeight || 270],
-      pointer: [0.5, 0.5]
+      resolution: [canvas.clientWidth || 640, canvas.clientHeight || 260],
+      pointer: [0.52, 0.44]
     });
     rendererRef.current = renderer;
-    setShaderTelemetry(renderer.telemetry);
+    setShaderBackendLabel(renderer.telemetry.backend);
+    setLastCompileMs(renderer.telemetry.shaderCompiledMs);
     renderer.start();
+
+    const onMove = (ev: PointerEvent) => {
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      renderer.updateUniforms({
+        pointer: [(ev.clientX - rect.left) / rect.width, (ev.clientY - rect.top) / rect.height]
+      });
+    };
+    canvas.addEventListener('pointermove', onMove, { passive: true });
     return () => {
+      canvas.removeEventListener('pointermove', onMove);
       renderer.destroy();
       rendererRef.current = null;
     };
-  }, [activeTab === 'styles' || activeTab === 'params' || activeTab === 'effects']);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
-  // Live uniform sync without recompiling shader program
   useEffect(() => {
     rendererRef.current?.updateUniforms(compiled.shaderUniforms);
   }, [compiled.shaderUniforms]);
 
   const filteredStyles = useMemo(() => {
-    const q = styleSearch.trim().toLocaleLowerCase('tr-TR');
-    return NOVA_VISUAL_STYLES.filter((s) => {
-      if (q) {
-        return (
-          s.name.toLocaleLowerCase('tr-TR').includes(q) ||
-          s.nameTr.toLocaleLowerCase('tr-TR').includes(q) ||
-          s.characterTr.toLocaleLowerCase('tr-TR').includes(q)
-        );
-      }
-      return s.category === styleCat;
-    });
+    const q = styleSearch.trim().toLowerCase();
+    return NOVA_VISUAL_STYLES.filter(
+      (s) =>
+        (q ? true : s.category === styleCat) &&
+        (!q || s.name.toLowerCase().includes(q) || s.nameTr.toLowerCase().includes(q) || s.characterTr.toLowerCase().includes(q))
+    );
   }, [styleCat, styleSearch]);
 
-  const filteredEffects = useMemo(
-    () => NOVA_VISUAL_EFFECTS.filter((e) => e.category === effectCat),
-    [effectCat]
-  );
+  const filteredEffects = useMemo(() => {
+    const q = effectSearch.trim().toLowerCase();
+    return NOVA_VISUAL_EFFECTS.filter(
+      (e) =>
+        (q ? true : e.category === effectCat) &&
+        (!q || e.name.toLowerCase().includes(q) || e.nameTr.toLowerCase().includes(q) || e.descriptionTr.toLowerCase().includes(q))
+    );
+  }, [effectCat, effectSearch]);
 
-  const filteredAnims = useMemo(
-    () => NOVA_ANIMATIONS.filter((a) => a.category === animCat),
-    [animCat]
-  );
+  const activeEffectMap = useMemo(() => {
+    const m = new Map<string, (typeof compiled.activeEffects)[number]>();
+    for (const fx of compiled.activeEffects) m.set(fx.effectId, fx);
+    return m;
+  }, [compiled.activeEffects]);
 
-  const abCompiledA = useMemo(() => compileNovaVisualState(createConfigFromStyle(abStyleA)), [abStyleA]);
-  const abCompiledB = useMemo(() => compileNovaVisualState(createConfigFromStyle(abStyleB)), [abStyleB]);
+  const selectedStackLayer =
+    v2.effectStack.find((l) => l.id === selectedLayerId) || v2.effectStack[0] || null;
+
+  const styleObjA = NOVA_VISUAL_STYLES.find((s) => s.id === compareStyleA) || NOVA_VISUAL_STYLES[0];
+  const styleObjB = NOVA_VISUAL_STYLES.find((s) => s.id === compareStyleB) || NOVA_VISUAL_STYLES[16];
+
+  const notify = (msg: string) => onNotify?.(msg);
+
+  const activeStackLayersCount = v2.effectStack.filter((l) => l.enabled).length;
 
   return (
-    <div id="nova-visual-engine-studio" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-      {/* Header Telemetry & Power Bar */}
-      <LiquidGlassSurface variant="liquid" className="zk-card">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12 }}>
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <span className="zk-brand-jp-pill">NOVA VISUAL ENGINE v2.0</span>
-              <span className="zk-badge healthy">{stats.visualStylesCount} Görünüm Stili</span>
-              <span className="zk-badge info">{stats.visualEffectsCount} Efekt</span>
-              <span className="zk-badge neutral">{stats.animationsCount} Animasyon • {stats.architectureLayersCount} Katman (L0–L9)</span>
-            </div>
-            <h2 style={{ fontSize: '1.22rem', marginTop: 6 }}>
-              Modüler Visual Rendering &amp; Interaction System
-            </h2>
-            <div style={{ fontSize: '0.79rem', color: 'var(--glass-label-secondary)', marginTop: 2 }}>
-              Aktif Materyal: <strong>{compiled.style.nameTr}</strong> ({compiled.style.name}) • Profil:{' '}
-              <strong>{compiled.profile.titleTr}</strong> • GPU Bütçesi:{' '}
-              <strong className="zk-mono">
-                {compiled.usedEffectBudget}/{compiled.profile.maxEffectBudget} ({compiled.budgetUtilizationPct}%)
-              </strong>
-            </div>
+    <section className="zk-card nova-studio" aria-label="Nova Visual Engine 2.0">
+      {/* ===== HEADER & RUNTIME TELEMETRY ===== */}
+      <div className="nova-studio-header">
+        <div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <span className="zk-badge info" style={{ fontSize: '0.7rem' }}>
+              NOVA VISUAL ENGINE 2.0
+            </span>
+            <span className="zk-badge healthy" style={{ fontSize: '0.7rem' }}>
+              {v2.flagshipFamilyId === 'obsidian-glass' ? 'NOVA OBSIDIAN DEFAULT' : compiled.style.nameTr}
+            </span>
+            <span className="zk-badge neutral" style={{ fontSize: '0.7rem' }}>
+              {hardware.renderBackend} • {compiled.dynamicRenderGraph.totalFrameMs} ms/kare •{' '}
+              {compiled.dynamicRenderGraph.estimatedVramMb} MB VRAM
+            </span>
+            <span className="zk-badge warning" style={{ fontSize: '0.7rem' }}>
+              {v2.colorManagement.standard.toUpperCase()} • {compiled.profile.titleTr}
+            </span>
           </div>
-
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-            <button
-              id="btn-nova-undo"
-              type="button"
-              className="zk-btn sm ghost"
-              disabled={!nova.canUndo}
-              onClick={() => {
-                nova.undo();
-                onNotify('Son görsel değişiklik geri alındı (Undo).');
-              }}
-            >
-              ↶ Geri Al
-            </button>
-            <button
-              id="btn-nova-redo"
-              type="button"
-              className="zk-btn sm ghost"
-              disabled={!nova.canRedo}
-              onClick={() => {
-                nova.redo();
-                onNotify('Görsel değişiklik yinelendi (Redo).');
-              }}
-            >
-              ↷ Yinele
-            </button>
-            <button
-              id="btn-nova-reset"
-              type="button"
-              className="zk-btn sm ghost"
-              onClick={() => {
-                nova.resetToDefault();
-                onNotify('Nova Visual Engine varsayılan Liquid Glass profiline sıfırlandı.');
-              }}
-            >
-              Sıfırla
-            </button>
-          </div>
+          <h2 style={{ fontSize: '1.22rem', margin: '6px 0 2px' }}>
+            Nova Visual Engine 2.0 — 5 Ürün Alanı &amp; Dinamik Render Graph Platformu
+          </h2>
+          <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--zk-text-secondary)' }}>
+            5 Amiral Cam Ailesi • 61 Stil • 94 Efekt • 12 Blur • 8 Yansıma • 11 Kırılım • 10 Işık • 4 Animasyon Sistemi • 8 Çekirdek Motor
+          </p>
         </div>
 
-        {/* Studio Navigation Tabs */}
-        <div className="nova-studio-tabs glass-subtle" style={{ marginTop: 12 }} role="tablist" aria-label="Nova Visual Studio Sekmeleri">
-          {[
-            { id: 'styles', label: `1. Görünüm Stilleri (${stats.visualStylesCount})` },
-            { id: 'effects', label: `2. Efekt Yığını (${stats.visualEffectsCount})` },
-            { id: 'motion', label: `3. Animasyon & Fizik (${stats.animationsCount})` },
-            { id: 'params', label: '4. Gelişmiş Ayarlar & Adaptif' },
-            { id: 'ab-graph', label: '5. A/B Karşılaştırma & Node Graf' },
-            { id: 'performance', label: '6. Kalite Profilleri & Preset/SDK' }
-          ].map((tab) => (
-            <button
-              key={tab.id}
-              id={`nova-tab-${tab.id}`}
-              type="button"
-              role="tab"
-              aria-selected={activeTab === tab.id}
-              className={`zk-chip ${activeTab === tab.id ? 'active' : ''}`}
-              onClick={() => setActiveTab(tab.id as StudioTabId)}
-            >
-              {tab.label}
-            </button>
-          ))}
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+          <button
+            id="btn-nova-obsidian-default"
+            type="button"
+            className="zk-btn primary sm"
+            onClick={() => {
+              applyNovaObsidianDefault();
+              notify('Nova Obsidian varsayılan premium profili uygulandı');
+            }}
+          >
+            ◆ Nova Obsidian Varsayılan
+          </button>
+          <button
+            id="btn-nova-undo"
+            type="button"
+            className="zk-btn sm ghost"
+            disabled={!canUndo}
+            onClick={() => {
+              undo();
+              notify('Önceki görsel duruma geri alındı');
+            }}
+          >
+            ↶ Geri Al
+          </button>
+          <button
+            id="btn-nova-redo"
+            type="button"
+            className="zk-btn sm ghost"
+            disabled={!canRedo}
+            onClick={() => {
+              redo();
+              notify('Görsel değişiklik yinelendi');
+            }}
+          >
+            ↷ Yinele
+          </button>
+          <button
+            id="btn-nova-reset"
+            type="button"
+            className="zk-btn sm ghost"
+            onClick={() => {
+              resetToDefault();
+              notify('Nova Visual Engine 2.0 sıfırlandı');
+            }}
+          >
+            Sıfırla
+          </button>
         </div>
-      </LiquidGlassSurface>
+      </div>
 
-      {/* Live WebGL2 Optical Material Shader Stage (visible on Styles, Effects, Params tabs) */}
-      {(activeTab === 'styles' || activeTab === 'effects' || activeTab === 'params') && (
-        <div
-          className="nova-shader-stage"
-          onMouseMove={(e) => {
-            const rect = e.currentTarget.getBoundingClientRect();
-            const nx = (e.clientX - rect.left) / Math.max(1, rect.width);
-            const ny = (e.clientY - rect.top) / Math.max(1, rect.height);
-            rendererRef.current?.updateUniforms({ pointer: [nx, ny] });
-          }}
-          onMouseLeave={() => rendererRef.current?.updateUniforms({ pointer: [0.5, 0.5] })}
-        >
-          <canvas ref={canvasRef} aria-label="Nova WebGL2 Gerçek Zamanlı Optik Materyal Shader Önizlemesi" />
-          <div className="nova-shader-overlay-hud">
-            <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-              <span className="zk-badge info" style={{ background: 'rgba(10,16,28,0.68)', color: '#f8fafc' }}>
-                {shaderTelemetry?.backend || 'WebGL2 Shader'} • Derleme: {shaderTelemetry?.shaderCompiledMs ?? 1.2} ms
+      {/* ===== LIVE INTERACTIVE WEBGL2 OPTICAL & 3D SPATIAL STAGE ===== */}
+      <div className="nova-shader-stage">
+        <canvas ref={canvasRef} aria-label="Nova 2.0 WebGL2 Optik & 3D Uzamsal Shader Sahnesi" />
+        <div className="nova-shader-overlay">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              <span className="nova-shader-pill">
+                {compiled.style.nameTr} ({compiled.style.category === 'physical' ? 'Fiziksel Materyal' : 'Cam Modeli'})
               </span>
-              <span className="zk-badge healthy" style={{ background: 'rgba(10,16,28,0.68)', color: '#a7f3d0' }}>
-                IOR {config.material.ior.toFixed(2)} • Dispersiyon %{config.material.dispersion} • Pürüz %{config.material.roughness} • Metal %{config.material.metalness}
+              <span className="nova-shader-pill">
+                IOR {config.material.ior.toFixed(2)} • Blur {v2.blurAlgorithm} ({config.material.blurRadius}px) • Dispersiyon {config.material.dispersion}%
+              </span>
+              <span className="nova-shader-pill">
+                Pass: {compiled.dynamicRenderGraph.activePassCount}/12 Aktif ({compiled.dynamicRenderGraph.skippedPassCount} Atlandı)
               </span>
             </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: 8 }}>
-              <div style={{ background: 'rgba(10,16,28,0.62)', padding: '8px 12px', borderRadius: 12, backdropFilter: 'blur(8px)' }}>
-                <div style={{ fontSize: '0.7rem', letterSpacing: '0.08em', textTransform: 'uppercase', color: '#cbd5e1' }}>
-                  CANLI OPTİK MATERYAL SAHNESİ (İMLECİ GEZDİRİN)
-                </div>
-                <strong style={{ fontSize: '1.05rem', color: '#ffffff' }}>
-                  {compiled.style.nameTr} — {compiled.style.characterTr}
-                </strong>
-              </div>
-              <span className="zk-badge neutral" style={{ background: 'rgba(10,16,28,0.68)', color: '#e2e8f0' }}>
-                Aktif Efekt: {compiled.activeEffects.filter((e) => e.activeUnderBudget).length} • Işık: {config.lighting.lightDirection}°
+            <div style={{ display: 'flex', gap: 6, pointerEvents: 'auto' }}>
+              <button
+                id="btn-toggle-spatial-3d"
+                type="button"
+                className={`zk-btn sm ${v2.spatial3D ? 'primary' : 'ghost'}`}
+                onClick={() => {
+                  patchV2({ spatial3D: !v2.spatial3D });
+                  notify(v2.spatial3D ? '2D Cam Panel Modu' : '3D Spatial Material System aktif');
+                }}
+              >
+                {v2.spatial3D ? '◆ 3D Spatial Aktif' : '◇ 2D Panel / 3D Uzamsal'}
+              </button>
+              <span className="nova-shader-pill">
+                {shaderBackendLabel} • {lastCompileMs.toFixed(1)} ms
               </span>
             </div>
           </div>
-        </div>
-      )}
 
-      {/* ==================== TAB 1: 61 VISUAL STYLES ==================== */}
-      {activeTab === 'styles' && (
-        <LiquidGlassSurface variant="regular" className="zk-card">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
-            <div className="zk-chip-row">
-              {VISUAL_STYLE_CATEGORIES.map((cat) => (
-                <button
-                  key={cat.id}
-                  id={`nova-style-cat-${cat.id}`}
-                  type="button"
-                  className={`zk-chip ${styleCat === cat.id && !styleSearch ? 'active' : ''}`}
-                  onClick={() => {
-                    setStyleCat(cat.id);
-                    setStyleSearch('');
-                  }}
-                >
-                  {cat.titleTr}
-                </button>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 8, flexWrap: 'wrap' }}>
+            <span className="nova-shader-pill">
+              İmleci cam üzerinde gezdirin — Snell kırılımı, Fresnel kenar, {v2.spatial3D ? '3D uzamsal eğim' : '2D lens'} ve dinamik ışık tepkisi
+            </span>
+            <span className="nova-shader-pill">
+              Efekt Katmanı: {activeStackLayersCount} • GPU Bütçe: {compiled.usedEffectBudget}/{compiled.profile.maxEffectBudget}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* ===== 5 CORE PRODUCT AREA TABS (SECTION 12) ===== */}
+      <div className="nova-tab-bar" role="tablist" aria-label="Nova Visual Engine 2.0 Ürün Alanları">
+        {[
+          { id: 'material', label: `1. Material Studio (${stats.visualStylesCount})` },
+          { id: 'effect', label: `2. Effect Studio (${activeStackLayersCount} Katman • ${stats.visualEffectsCount} Efekt)` },
+          { id: 'motion', label: `3. Motion Studio (Timeline • ${stats.animationsCount})` },
+          { id: 'runtime', label: `4. Visual Runtime (Render Graph • WGSL)` },
+          { id: 'appearance', label: `5. Appearance Center (8 Kapsam • Display P3)` }
+        ].map((t) => (
+          <button
+            key={t.id}
+            id={`nova-tab-${t.id}`}
+            role="tab"
+            aria-selected={activePillar === t.id}
+            type="button"
+            className={`nova-tab-btn ${activePillar === t.id ? 'active' : ''}`}
+            onClick={() => setActivePillar(t.id as ProductPillarTab)}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {/* ========================================================================
+          PRODUCT 1: MATERIAL STUDIO (5 FLAGSHIP GLASS FAMILIES + 61 STYLES + PROCEDURAL NODES + LIGHTING + MICRO-SURFACE)
+          ======================================================================== */}
+      {activePillar === 'material' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          {/* 10 Optical Pillars */}
+          <div className="nova-panel-box">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, flexWrap: 'wrap', gap: 6 }}>
+              <h3 style={{ margin: 0, fontSize: '0.9rem' }}>Gerçek Liquid Glass — 10 Optik Temel Özellik &amp; 5 Amiral Cam Ailesi</h3>
+              <span className="zk-badge neutral" style={{ fontSize: '0.68rem' }}>
+                Dengeli Materyal Sentezi · Su/Metal/Seramik ayrı Fiziksel Model olarak sınıflandırılır
+              </span>
+            </div>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
+              {NOVA_OPTICAL_PILLARS.map((p) => (
+                <span key={p.id} className="zk-badge info" title={p.descriptionTr} style={{ fontSize: '0.68rem' }}>
+                  {p.name} · {p.nameTr}
+                </span>
               ))}
             </div>
-            <input
-              className="zk-input"
-              style={{ width: 240, minHeight: 34 }}
-              placeholder="61 stil içinde ara (Örn: Diamond, Karbon, Neon)..."
-              value={styleSearch}
-              onChange={(e) => setStyleSearch(e.target.value)}
-            />
+
+            {/* 5 Premium Glass Families */}
+            <div className="nova-flagship-grid">
+              {NOVA_FLAGSHIP_GLASS_FAMILIES.map((fam) => {
+                const isSelected = v2.flagshipFamilyId === fam.id;
+                return (
+                  <button
+                    key={fam.id}
+                    id={`btn-family-${fam.id}`}
+                    type="button"
+                    className={`nova-flagship-card ${isSelected ? 'active' : ''}`}
+                    onClick={() => {
+                      applyFlagshipFamily(fam.id);
+                      notify(`Amiral materyal ailesi: ${fam.nameTr}`);
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                      <strong style={{ fontSize: '0.84rem' }}>{fam.nameTr}</strong>
+                      {fam.isDefaultProfile && (
+                        <span className="zk-badge healthy" style={{ fontSize: '0.6rem' }}>
+                          VARSAYILAN
+                        </span>
+                      )}
+                    </div>
+                    <div style={{ fontSize: '0.72rem', color: 'var(--zk-text-secondary)', marginTop: 4 }}>{fam.taglineTr}</div>
+                    <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginTop: 6 }}>
+                      {fam.traitsTr.slice(0, 3).map((tr) => (
+                        <span key={tr} className="nova-mini-pill">
+                          {tr}
+                        </span>
+                      ))}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
-          <div className="nova-style-grid">
-            {filteredStyles.map((st) => {
-              const active = config.styleId === st.id;
-              return (
-                <button
-                  key={st.id}
-                  id={`nova-style-${st.id}`}
-                  type="button"
-                  className={`nova-style-tile ${active ? 'active' : ''}`}
-                  onClick={() => {
-                    nova.selectStyle(st.id);
-                    onNotify(`Görünüm stili uygulandı: ${st.nameTr} (${st.name})`);
-                  }}
-                >
-                  <div className="nova-style-swatch" style={{ background: st.swatchGradient }} />
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4 }}>
-                    <strong style={{ fontSize: '0.8rem' }}>{st.nameTr}</strong>
-                    <span className="zk-mono" style={{ fontSize: '0.66rem', color: 'var(--glass-label-secondary)' }}>
-                      IOR {(st.material.ior ?? 1.5).toFixed(2)}
+          {/* Procedural Material Node Designer (No-Code Node Graph) */}
+          <div className="nova-panel-box">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, flexWrap: 'wrap', gap: 6 }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: '0.9rem' }}>Procedural Material Designer (Kodsuz Düğüm Grafiği)</h3>
+                <span style={{ fontSize: '0.73rem', color: 'var(--zk-text-secondary)' }}>
+                  Düğümleri açıp kapatın veya kaydırın — Nova BSDF çıktısı canlı WebGL2 materyalini anında günceller
+                </span>
+              </div>
+              <span className="zk-badge info" style={{ fontSize: '0.68rem' }}>
+                {v2.proceduralNodes.filter((n) => n.enabled).length}/{v2.proceduralNodes.length} Düğüm Bağlı
+              </span>
+            </div>
+            <div className="nova-node-graph">
+              {v2.proceduralNodes.map((node, idx) => (
+                <div key={node.id} className={`nova-proc-node ${node.enabled ? 'active' : 'muted'}`}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                    <span className="nova-mono-val" style={{ fontSize: '0.67rem' }}>
+                      N{idx + 1}
                     </span>
+                    <strong style={{ fontSize: '0.76rem', flex: 1 }}>{node.titleTr}</strong>
+                    {node.kind !== 'output' && (
+                      <input
+                        type="checkbox"
+                        checked={node.enabled}
+                        aria-label={node.titleTr}
+                        onChange={(e) => updateProceduralNode(node.id, { enabled: e.target.checked })}
+                      />
+                    )}
                   </div>
-                  <div style={{ fontSize: '0.7rem', color: 'var(--glass-label-secondary)', lineHeight: 1.3 }}>
-                    {st.characterTr}
-                  </div>
-                </button>
-              );
-            })}
+                  {node.kind !== 'output' ? (
+                    <div style={{ marginTop: 6 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.69rem' }}>
+                        <span>{node.paramLabel}</span>
+                        <span className="nova-mono-val">{node.value}%</span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={100}
+                        value={node.value}
+                        disabled={!node.enabled}
+                        onChange={(e) => updateProceduralNode(node.id, { value: Number(e.target.value) })}
+                        style={{ width: '100%' }}
+                      />
+                    </div>
+                  ) : (
+                    <div style={{ fontSize: '0.7rem', color: 'var(--zk-text-secondary)', marginTop: 6 }}>
+                      → IOR {config.material.ior} • Opaklık {config.material.opacity}% • Pürüz {config.material.roughness}%
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
           </div>
-        </LiquidGlassSurface>
-      )}
 
-      {/* ==================== TAB 2: 94 COMPOSABLE EFFECTS STACK ==================== */}
-      {activeTab === 'effects' && (
-        <LiquidGlassSurface variant="regular" className="zk-card">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 10 }}>
-            <div>
-              <h3 style={{ fontSize: '1rem' }}>Bağımsız Birleştirilebilir Efekt Yığını (Effect Stack Editor)</h3>
-              <div style={{ fontSize: '0.77rem', color: 'var(--glass-label-secondary)' }}>
-                Herhangi bir görünüm stili üzerine optik, ışık, yüzey, derinlik, renk ve etkileşim efektlerini ayrı ayrı yığabilirsiniz.
+          {/* Full 61 Visual Styles Catalog */}
+          <div className="nova-panel-box">
+            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', alignItems: 'center', marginBottom: 10 }}>
+              <div className="zk-chip-row">
+                {STYLE_CATEGORIES.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    className={`zk-chip ${styleCat === c.id && !styleSearch ? 'active' : ''}`}
+                    onClick={() => {
+                      setStyleSearch('');
+                      setStyleCat(c.id);
+                    }}
+                  >
+                    {c.titleTr} ({c.count})
+                  </button>
+                ))}
+              </div>
+              <input
+                type="search"
+                className="zk-input"
+                style={{ width: 250 }}
+                placeholder="61 stilde ara (Elmas, Karbon, Kristal...)"
+                value={styleSearch}
+                onChange={(e) => setStyleSearch(e.target.value)}
+              />
+            </div>
+            <div className="nova-style-grid">
+              {filteredStyles.map((st) => {
+                const isSelected = compiled.style.id === st.id;
+                return (
+                  <button
+                    key={st.id}
+                    type="button"
+                    className={`nova-style-card ${isSelected ? 'active' : ''}`}
+                    onClick={() => {
+                      selectStyle(st.id);
+                      notify(`Materyal uygulandı: ${st.nameTr}`);
+                    }}
+                  >
+                    <div className="nova-style-swatch" style={{ background: st.swatchGradient }}>
+                      <span className="nova-swatch-tag">
+                        {st.category === 'physical' ? 'Fiziksel' : st.pattern}
+                      </span>
+                    </div>
+                    <div className="nova-style-title">{st.nameTr}</div>
+                    <div className="nova-style-sub">
+                      {st.name} • {st.characterTr}
+                    </div>
+                    <div className="nova-style-meta">
+                      <span>IOR {(st.material.ior ?? 1.5).toFixed(2)}</span>
+                      <span>Blur {st.material.blurRadius ?? 20}px</span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* 3-Column Material Parameters + 10 Advanced Lighting Models + 12 Subtle Micro-Surface Controls */}
+          <div className="nova-control-grid">
+            <div className="nova-panel-box">
+              <h3 style={{ margin: '0 0 10px', fontSize: '0.88rem' }}>Material Editor (16 Parametre)</h3>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
+                <SliderRow label="Opaklık (Opacity)" value={config.material.opacity} min={10} max={96} unit="%" onChange={(v) => patchMaterial({ opacity: v, transparency: 100 - v })} />
+                <SliderRow label="Bulanıklık (Blur Radius)" value={config.material.blurRadius} min={0} max={64} unit="px" onChange={(v) => patchMaterial({ blurRadius: v })} />
+                <SliderRow label="Kırılma İndisi (IOR)" value={config.material.ior} min={1.0} max={2.42} step={0.02} onChange={(v) => patchMaterial({ ior: v })} />
+                <SliderRow label="Dispersiyon (RGB)" value={config.material.dispersion} min={0} max={100} unit="%" onChange={(v) => patchMaterial({ dispersion: v })} />
+                <SliderRow label="Pürüzlülük (Roughness)" value={config.material.roughness} min={0} max={100} unit="%" onChange={(v) => patchMaterial({ roughness: v })} />
+                <SliderRow label="Metallik (Metalness)" value={config.material.metalness} min={0} max={100} unit="%" onChange={(v) => patchMaterial({ metalness: v })} />
+                <SliderRow label="Kalınlık (Thickness)" value={config.material.thickness} min={1} max={40} unit="px" onChange={(v) => patchMaterial({ thickness: v })} />
+                <SliderRow label="Işık Geçirgenliği (Transmission)" value={config.material.transmission} min={0} max={100} unit="%" onChange={(v) => patchMaterial({ transmission: v })} />
+                <SliderRow label="Köşe Yuvarlaklığı" value={config.edge.cornerRadius} min={0} max={36} unit="px" onChange={(v) => patchEdge({ cornerRadius: v })} />
+                <SliderRow label="Kenar Pahı (Bevel Depth)" value={config.edge.bevelDepth} min={0} max={100} unit="%" onChange={(v) => patchEdge({ bevelDepth: v })} />
               </div>
             </div>
-            <div style={{ minWidth: 210 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.73rem', marginBottom: 3 }}>
-                <span>GPU Efekt Bütçesi ({compiled.profile.id.toUpperCase()})</span>
-                <strong className="zk-mono">{compiled.usedEffectBudget} / {compiled.profile.maxEffectBudget}</strong>
+
+            <div className="nova-panel-box">
+              <h3 style={{ margin: '0 0 8px', fontSize: '0.88rem' }}>3.1 Advanced Lighting (10 Işık Modeli)</h3>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginBottom: 10 }}>
+                {NOVA_LIGHTING_MODELS.map((lm) => (
+                  <button
+                    key={lm.id}
+                    type="button"
+                    className={`zk-chip ${v2.lightingModel === lm.id ? 'active' : ''}`}
+                    title={lm.descTr}
+                    onClick={() => patchV2({ lightingModel: lm.id })}
+                  >
+                    {lm.name}
+                  </button>
+                ))}
               </div>
-              <div style={{ height: 7, borderRadius: 99, background: 'rgba(255,255,255,0.12)', overflow: 'hidden' }}>
-                <div
-                  style={{
-                    width: `${compiled.budgetUtilizationPct}%`,
-                    height: '100%',
-                    background: compiled.budgetUtilizationPct > 85 ? 'var(--zk-warning)' : 'var(--zk-success)',
-                    transition: 'width 240ms ease'
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
+                <SliderRow label="Işık Açısı (Direction)" value={config.lighting.lightDirection} min={0} max={360} unit="°" onChange={(v) => patchLighting({ lightDirection: v })} />
+                <SliderRow label="Işık Şiddeti (Intensity)" value={config.lighting.lightIntensity} min={0} max={150} unit="%" onChange={(v) => patchLighting({ lightIntensity: v })} />
+                <SliderRow label="Renk Sıcaklığı (Kelvin)" value={config.lighting.lightTemperature} min={2700} max={10000} step={100} unit="K" onChange={(v) => patchLighting({ lightTemperature: v })} />
+                <SliderRow label="Fresnel Kenar Gücü" value={config.lighting.fresnelStrength} min={0} max={100} unit="%" onChange={(v) => patchLighting({ fresnelStrength: v })} />
+                <SliderRow label="Specular Parlama" value={config.lighting.specularStrength} min={0} max={100} unit="%" onChange={(v) => patchLighting({ specularStrength: v })} />
+                <SliderRow label="Z-Yüksekliği (Elevation)" value={config.depth.elevation} min={0} max={5} onChange={(v) => patchDepth({ elevation: v })} />
+              </div>
+            </div>
+
+            <div className="nova-panel-box">
+              <h3 style={{ margin: '0 0 4px', fontSize: '0.88rem' }}>3.2 Advanced Surface System (12 Mikro Yüzey)</h3>
+              <p style={{ margin: '0 0 8px', fontSize: '0.72rem', color: 'var(--zk-text-secondary)' }}>
+                Premium görünüm için varsayılan olarak çok hafif tutulur (Temiz Cam Koruması aktiftir)
+              </p>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
+                {NOVA_MICRO_SURFACE_ITEMS.map((item) => (
+                  <SliderRow
+                    key={item.key}
+                    label={item.name}
+                    value={v2.microSurface[item.key]}
+                    min={0}
+                    max={60}
+                    unit="%"
+                    warnAbove={item.recommendedMax}
+                    onChange={(val) => patchV2({ microSurface: { ...v2.microSurface, [item.key]: val } })}
+                  />
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================================
+          PRODUCT 2: EFFECT STUDIO (PHOTOSHOP EFFECT STACK + 12 BLUR + 8 REFLECTION + 11 REFRACTION + 94 EFFECTS)
+          ======================================================================== */}
+      {activePillar === 'effect' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          {/* Photoshop-Style Layered Effect Stack Editor */}
+          <div className="nova-panel-box">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: '0.94rem' }}>
+                  5.2 Material Effect Stack Editor (Katmanlı Photoshop Stili)
+                </h3>
+                <span style={{ fontSize: '0.74rem', color: 'var(--zk-text-secondary)' }}>
+                  Reflection veya Bloom katmanını kapatırsanız Dynamic Render Graph ilgili GPU pass’ini anında atlar!
+                </span>
+              </div>
+              <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                <select
+                  className="zk-select"
+                  style={{ width: 200 }}
+                  value={addLayerEffectId}
+                  onChange={(e) => setAddLayerEffectId(e.target.value)}
+                  aria-label="Katmana eklenecek efekt"
+                >
+                  {NOVA_VISUAL_EFFECTS.map((fx) => (
+                    <option key={fx.id} value={fx.id}>
+                      {fx.nameTr} ({fx.gpuCost} GPU)
+                    </option>
+                  ))}
+                </select>
+                <button
+                  id="btn-add-stack-layer"
+                  type="button"
+                  className="zk-btn primary sm"
+                  onClick={() => {
+                    addEffectStackLayer(addLayerEffectId);
+                    notify('Efekt yığınına yeni katman eklendi');
                   }}
+                >
+                  + Katman Ekle
+                </button>
+              </div>
+            </div>
+
+            <div className="nova-stack-workspace">
+              {/* Left: Reorderable Layer Stack */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                {v2.effectStack.map((layer, idx) => (
+                  <div
+                    key={layer.id}
+                    className={`nova-stack-row ${selectedStackLayer?.id === layer.id ? 'selected' : ''} ${layer.enabled ? '' : 'disabled'}`}
+                    onClick={() => setSelectedLayerId(layer.id)}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={layer.enabled}
+                      aria-label={`${layer.label} katmanını aç/kapat`}
+                      onClick={(e) => e.stopPropagation()}
+                      onChange={(e) => updateEffectStackLayer(layer.id, { enabled: e.target.checked })}
+                    />
+                    <span className="nova-mono-val" style={{ width: 24 }}>
+                      {String(idx + 1).padStart(2, '0')}
+                    </span>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ fontSize: '0.82rem', fontWeight: 700 }}>{layer.label}</div>
+                      <div style={{ fontSize: '0.7rem', color: 'var(--zk-text-secondary)' }}>
+                        {layer.detail} • {layer.blendMode} • Mask: {layer.mask}
+                      </div>
+                    </div>
+                    <span className="zk-badge neutral" style={{ fontSize: '0.64rem' }}>
+                      {layer.category}
+                    </span>
+                    <span className="nova-mono-val" style={{ fontSize: '0.7rem' }}>
+                      {layer.gpuCost} GPU
+                    </span>
+                    <div style={{ display: 'flex', gap: 3 }} onClick={(e) => e.stopPropagation()}>
+                      <button type="button" className="zk-btn ghost sm" style={{ padding: '2px 6px' }} disabled={idx === 0} onClick={() => reorderEffectStackLayer(layer.id, -1)}>
+                        ↑
+                      </button>
+                      <button type="button" className="zk-btn ghost sm" style={{ padding: '2px 6px' }} disabled={idx === v2.effectStack.length - 1} onClick={() => reorderEffectStackLayer(layer.id, 1)}>
+                        ↓
+                      </button>
+                      {idx > 0 && (
+                        <button type="button" className="zk-btn ghost sm" style={{ padding: '2px 6px' }} onClick={() => removeEffectStackLayer(layer.id)}>
+                          ✕
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Right: Selected Layer Inspector */}
+              {selectedStackLayer && (
+                <div className="nova-panel-box" style={{ background: 'rgba(255,255,255,0.03)' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                    <strong style={{ fontSize: '0.86rem' }}>Katman Özellikleri: {selectedStackLayer.label}</strong>
+                    <span className="zk-badge info" style={{ fontSize: '0.66rem' }}>
+                      Maliyet: {selectedStackLayer.gpuCost} GPU • Min: {selectedStackLayer.qualityLevel.toUpperCase()}
+                    </span>
+                  </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                    <SliderRow
+                      label="Yoğunluk (Intensity)"
+                      value={selectedStackLayer.intensity}
+                      min={0}
+                      max={100}
+                      unit="%"
+                      onChange={(val) => updateEffectStackLayer(selectedStackLayer.id, { intensity: val })}
+                    />
+                    <SliderRow
+                      label="Katman Opaklığı (Opacity)"
+                      value={selectedStackLayer.opacity}
+                      min={0}
+                      max={100}
+                      unit="%"
+                      onChange={(val) => updateEffectStackLayer(selectedStackLayer.id, { opacity: val })}
+                    />
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                      <div>
+                        <label style={{ fontSize: '0.72rem', fontWeight: 700, display: 'block', marginBottom: 4 }}>
+                          Blend Mode
+                        </label>
+                        <select
+                          className="zk-select"
+                          value={selectedStackLayer.blendMode}
+                          onChange={(e) => updateEffectStackLayer(selectedStackLayer.id, { blendMode: e.target.value as EffectBlendMode })}
+                        >
+                          {['normal', 'screen', 'overlay', 'soft-light', 'add', 'multiply'].map((m) => (
+                            <option key={m} value={m}>{m}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label style={{ fontSize: '0.72rem', fontWeight: 700, display: 'block', marginBottom: 4 }}>
+                          Maskeleme (Mask)
+                        </label>
+                        <select
+                          className="zk-select"
+                          value={selectedStackLayer.mask}
+                          onChange={(e) => updateEffectStackLayer(selectedStackLayer.id, { mask: e.target.value as EffectMaskMode })}
+                        >
+                          {['full', 'edges', 'radial', 'top-highlight', 'per-corner'].map((m) => (
+                            <option key={m} value={m}>{m}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label style={{ fontSize: '0.72rem', fontWeight: 700, display: 'block', marginBottom: 4 }}>
+                          Animasyon Bağlantısı
+                        </label>
+                        <select
+                          className="zk-select"
+                          value={selectedStackLayer.animationBinding}
+                          onChange={(e) =>
+                            updateEffectStackLayer(selectedStackLayer.id, {
+                              animationBinding: e.target.value as typeof selectedStackLayer.animationBinding
+                            })
+                          }
+                        >
+                          <option value="none">Sabit (Bağlantı Yok)</option>
+                          <option value="hover">Hover Tepkili</option>
+                          <option value="focus">Odak (Focus) Tepkili</option>
+                          <option value="scroll">Scroll Hızına Bağlı</option>
+                          <option value="cursor-light">İmleç Işık Takibi</option>
+                          <option value="time-loop">Sürekli Zaman Döngüsü</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label style={{ fontSize: '0.72rem', fontWeight: 700, display: 'block', marginBottom: 4 }}>
+                          Minimum Kalite Seviyesi
+                        </label>
+                        <select
+                          className="zk-select"
+                          value={selectedStackLayer.qualityLevel}
+                          onChange={(e) =>
+                            updateEffectStackLayer(selectedStackLayer.id, {
+                              qualityLevel: e.target.value as NovaQualityProfileId
+                            })
+                          }
+                        >
+                          <option value="eco">Eco</option>
+                          <option value="balanced">Balanced</option>
+                          <option value="high">High</option>
+                          <option value="ultra">Ultra</option>
+                        </select>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* 3 Dedicated Optical Sub-Engines: Blur (12) + Reflection (8) + Refraction (11) */}
+          <div className="nova-control-grid">
+            {/* 2.1 Blur Engine */}
+            <div className="nova-panel-box">
+              <h3 style={{ margin: '0 0 8px', fontSize: '0.88rem' }}>2.1 Blur Engine (12 Algoritma + 8 İleri Özellik)</h3>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginBottom: 10 }}>
+                {NOVA_BLUR_ALGORITHMS.map((b) => (
+                  <button
+                    key={b.id}
+                    type="button"
+                    className={`zk-chip ${v2.blurAlgorithm === b.id ? 'active' : ''}`}
+                    title={`${b.usageTr} (${b.passes} pass · ${b.gpuCost} GPU)`}
+                    onClick={() => patchV2({ blurAlgorithm: b.id })}
+                  >
+                    {b.name}
+                  </button>
+                ))}
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, fontSize: '0.74rem' }}>
+                {[
+                  { key: 'perCornerMask', label: 'Per-corner blur mask' },
+                  { key: 'independentBgBlur', label: 'Independent bg blur' },
+                  { key: 'foregroundIsolation', label: 'Foreground isolation' },
+                  { key: 'intensityMap', label: 'Blur intensity map' },
+                  { key: 'dynamicTransition', label: 'Dynamic transition' },
+                  { key: 'multiLayerComposition', label: 'Multi-layer composition' }
+                ].map((opt) => (
+                  <label key={opt.key} style={{ display: 'flex', gap: 6, alignItems: 'center', cursor: 'pointer' }}>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(v2.blurAdvanced[opt.key as keyof typeof v2.blurAdvanced])}
+                      onChange={(e) =>
+                        patchV2({ blurAdvanced: { ...v2.blurAdvanced, [opt.key]: e.target.checked } })
+                      }
+                    />
+                    {opt.label}
+                  </label>
+                ))}
+              </div>
+              <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                <SliderRow
+                  label="Blur Falloff"
+                  value={v2.blurAdvanced.blurFalloff}
+                  min={0}
+                  max={100}
+                  unit="%"
+                  onChange={(val) => patchV2({ blurAdvanced: { ...v2.blurAdvanced, blurFalloff: val } })}
+                />
+                <SliderRow
+                  label="Blur Quality Scaling"
+                  value={v2.blurAdvanced.qualityScaling}
+                  min={50}
+                  max={100}
+                  unit="%"
+                  onChange={(val) => patchV2({ blurAdvanced: { ...v2.blurAdvanced, qualityScaling: val } })}
                 />
               </div>
             </div>
-          </div>
 
-          <div className="zk-chip-row" style={{ marginBottom: 12 }}>
-            {EFFECT_CATEGORIES.map((cat) => (
-              <button
-                key={cat.id}
-                id={`nova-fx-cat-${cat.id}`}
-                type="button"
-                className={`zk-chip ${effectCat === cat.id ? 'active' : ''}`}
-                onClick={() => setEffectCat(cat.id)}
-              >
-                {cat.titleTr} ({cat.countLabel})
-              </button>
-            ))}
-          </div>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 370, overflowY: 'auto', paddingRight: 4 }}>
-            {filteredEffects.map((fx) => {
-              const stackEntry = config.effects.find((e) => e.effectId === fx.id);
-              const compiledEntry = compiled.activeEffects.find((e) => e.effectId === fx.id);
-              const isOn = Boolean(stackEntry?.enabled);
-              const intensity = stackEntry?.intensity ?? fx.defaultIntensity;
-              const throttled = isOn && compiledEntry && !compiledEntry.activeUnderBudget;
-
-              return (
-                <div key={fx.id} className="nova-effect-row">
-                  <div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                      <strong>{fx.nameTr}</strong>
-                      <span className="zk-mono" style={{ fontSize: '0.68rem', color: 'var(--glass-label-secondary)' }}>{fx.name}</span>
-                      {throttled && <span className="zk-badge warning">Bütçe Dışı ({compiled.profile.id})</span>}
-                    </div>
-                    <div style={{ fontSize: '0.71rem', color: 'var(--glass-label-secondary)' }}>
-                      {fx.descriptionTr} • Yol: {fx.renderPaths.join('/')}
-                    </div>
-                  </div>
-                  <span className="zk-mono" style={{ fontSize: '0.71rem', color: 'var(--glass-label-secondary)' }}>
-                    GPU: {fx.gpuCost} birim
-                  </span>
-                  <input
-                    type="range"
-                    min="0"
-                    max="100"
-                    value={intensity}
-                    disabled={!isOn}
-                    aria-label={`${fx.nameTr} yoğunluk`}
-                    onChange={(e) => nova.setEffectIntensity(fx.id, Number(e.target.value))}
-                  />
+            {/* 2.2 Reflection Engine */}
+            <div className="nova-panel-box">
+              <h3 style={{ margin: '0 0 8px', fontSize: '0.88rem' }}>2.2 Reflection Engine (8 Teknoloji + 10 Parametre)</h3>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginBottom: 10 }}>
+                {NOVA_REFLECTION_TECHNOLOGIES.map((r) => (
                   <button
-                    id={`btn-toggle-fx-${fx.id}`}
+                    key={r.id}
                     type="button"
-                    className={`zk-btn sm ${isOn ? 'primary' : 'ghost'}`}
-                    onClick={() => nova.toggleEffect(fx.id)}
+                    className={`zk-chip ${v2.reflection.technology === r.id ? 'active' : ''}`}
+                    title={r.roleTr}
+                    onClick={() => patchV2({ reflection: { ...v2.reflection, technology: r.id } })}
                   >
-                    {isOn ? 'Açık' : 'Ekle'}
+                    {r.name}
+                    {r.optionalBackend ? ' ★' : ''}
                   </button>
-                </div>
-              );
-            })}
-          </div>
-        </LiquidGlassSurface>
-      )}
+                ))}
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
+                <SliderRow label="Reflection Intensity" value={v2.reflection.intensity} min={0} max={100} unit="%" onChange={(val) => patchV2({ reflection: { ...v2.reflection, intensity: val } })} />
+                <SliderRow label="Reflection Roughness" value={v2.reflection.roughness} min={0} max={100} unit="%" onChange={(val) => patchV2({ reflection: { ...v2.reflection, roughness: val } })} />
+                <SliderRow label="Reflection Distortion" value={v2.reflection.distortion} min={0} max={100} unit="%" onChange={(val) => patchV2({ reflection: { ...v2.reflection, distortion: val } })} />
+                <SliderRow label="Resolution Scale" value={v2.reflection.resolutionScale} min={25} max={100} unit="%" onChange={(val) => patchV2({ reflection: { ...v2.reflection, resolutionScale: val } })} />
+                <SliderRow label="Update Frequency" value={v2.reflection.updateFrequencyHz} min={15} max={120} step={15} unit="Hz" onChange={(val) => patchV2({ reflection: { ...v2.reflection, updateFrequencyHz: val } })} />
+              </div>
+            </div>
 
-      {/* ==================== TAB 3: 68 ANIMATIONS & PHYSICS LAB ==================== */}
-      {activeTab === 'motion' && (
-        <div className="zk-two-col">
-          <LiquidGlassSurface variant="regular" className="zk-card">
-            <h3 style={{ fontSize: '1rem', marginBottom: 8 }}>Animasyon Kataloğu (68 Stil) &amp; Canlı Test</h3>
+            {/* 2.3 Refraction Engine */}
+            <div className="nova-panel-box">
+              <h3 style={{ margin: '0 0 8px', fontSize: '0.88rem' }}>2.3 Refraction Engine (11 Kırılım Yeteneği)</h3>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                {NOVA_REFRACTION_CAPABILITIES.map((cap) => {
+                  const active = v2.enabledRefractionIds.includes(cap.id);
+                  return (
+                    <label key={cap.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.75rem', cursor: 'pointer' }}>
+                      <span>
+                        <strong>{cap.name}</strong> <span style={{ color: 'var(--zk-text-muted)' }}>· {cap.nameTr}</span>
+                      </span>
+                      <input
+                        type="checkbox"
+                        checked={active}
+                        onChange={(e) => {
+                          const next = e.target.checked
+                            ? [...v2.enabledRefractionIds, cap.id]
+                            : v2.enabledRefractionIds.filter((id) => id !== cap.id);
+                          patchV2({ enabledRefractionIds: next });
+                        }}
+                      />
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
+          {/* Full 94 Composable Effects + 10 Dedicated Sub-Engines */}
+          <div className="nova-panel-box">
+            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', alignItems: 'center', marginBottom: 8 }}>
+              <strong style={{ fontSize: '0.88rem' }}>
+                94 Bağımsız Efekt Kütüphanesi (GPU Bütçe: {compiled.usedEffectBudget}/{compiled.profile.maxEffectBudget} · %{compiled.budgetUtilizationPct})
+              </strong>
+              <input
+                type="search"
+                className="zk-input"
+                style={{ width: 220 }}
+                placeholder="94 efekte ara (Kostik, Fresnel...)"
+                value={effectSearch}
+                onChange={(e) => setEffectSearch(e.target.value)}
+              />
+            </div>
+            <div className="nova-budget-bar" style={{ marginBottom: 10 }}>
+              <div className="nova-budget-fill" style={{ width: `${compiled.budgetUtilizationPct}%` }} />
+            </div>
             <div className="zk-chip-row" style={{ marginBottom: 10 }}>
-              {ANIMATION_CATEGORIES.map((c) => (
+              {EFFECT_CATEGORIES.map((c) => (
                 <button
                   key={c.id}
                   type="button"
-                  className={`zk-chip ${animCat === c.id ? 'active' : ''}`}
-                  onClick={() => setAnimCat(c.id)}
-                >
-                  {c.titleTr}
-                </button>
-              ))}
-            </div>
-
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 7, maxHeight: 280, overflowY: 'auto', marginBottom: 12 }}>
-              {filteredAnims.map((a) => (
-                <button
-                  key={a.id}
-                  type="button"
-                  className={`nova-style-tile ${playgroundAnim === a.id ? 'active' : ''}`}
+                  className={`zk-chip ${effectCat === c.id && !effectSearch ? 'active' : ''}`}
                   onClick={() => {
-                    setPlaygroundAnim(a.id);
-                    setPlaygroundPulse((p) => p + 1);
-                    if (a.category === 'liquid' || a.category === 'light') {
-                      nova.setAmbientAnimation(a.id);
-                    }
-                    onNotify(`Animasyon test ediliyor: ${a.nameTr} (${a.defaultDurationMs}ms)`);
+                    setEffectSearch('');
+                    setEffectCat(c.id);
                   }}
                 >
-                  <strong style={{ fontSize: '0.78rem' }}>{a.nameTr}</strong>
-                  <span style={{ fontSize: '0.68rem', color: 'var(--glass-label-secondary)' }}>{a.usageTr}</span>
+                  {c.titleTr} ({c.count})
                 </button>
               ))}
             </div>
+            <div className="nova-effect-grid">
+              {filteredEffects.map((fx) => {
+                const state = activeEffectMap.get(fx.id);
+                const enabled = Boolean(state?.enabled);
+                const throttled = Boolean(state?.enabled && !state.activeUnderBudget);
+                return (
+                  <div key={fx.id} className={`nova-effect-card ${enabled ? 'active' : ''} ${throttled ? 'throttled' : ''}`}>
+                    <div className="nova-effect-header">
+                      <div>
+                        <div style={{ fontSize: '0.79rem', fontWeight: 700 }}>{fx.nameTr}</div>
+                        <div style={{ fontSize: '0.67rem', color: 'var(--zk-text-muted)' }}>
+                          {fx.name} • {fx.gpuCost} GPU
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        className={`zk-btn sm ${enabled ? 'primary' : 'ghost'}`}
+                        style={{ padding: '3px 9px', fontSize: '0.7rem' }}
+                        onClick={() => toggleEffect(fx.id)}
+                      >
+                        {enabled ? (throttled ? 'Bütçe Dışı' : 'Aktif') : 'Ekle'}
+                      </button>
+                    </div>
+                    <div style={{ fontSize: '0.71rem', color: 'var(--zk-text-secondary)' }}>{fx.descriptionTr}</div>
+                    {enabled && (
+                      <SliderRow
+                        label="Yoğunluk"
+                        value={state?.intensity ?? fx.defaultIntensity}
+                        min={5}
+                        max={100}
+                        unit="%"
+                        onChange={(v) => setEffectIntensity(fx.id, v)}
+                      />
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
 
-            <div
-              key={playgroundPulse}
-              className="glass-liquid glass-illuminate zk-stagger-item"
-              data-liquid-surface=""
-              style={{
-                padding: '16px 18px',
-                borderRadius: 'var(--nova-radius, 20px)',
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                gap: 10
-              }}
-            >
+          <div className="nova-panel-box">
+            <h3 style={{ margin: '0 0 8px', fontSize: '0.86rem' }}>2.4 10 Uzman Alt Efekt Motoru</h3>
+            <div className="nova-subengine-grid">
+              {NOVA_EFFECT_SUB_ENGINES.map((se) => (
+                <div key={se.id} className="nova-subengine-chip">
+                  <strong>{se.name}</strong>
+                  <span>{se.featuresTr}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================================
+          PRODUCT 3: MOTION STUDIO (ANIMATION COMPOSITION TIMELINE + 4 SYSTEMS + 68 ANIMATIONS + SPRING)
+          ======================================================================== */}
+      {activePillar === 'motion' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          {/* Synchronized Multi-Track Animation Composition Timeline */}
+          <div className="nova-panel-box">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
               <div>
-                <div style={{ fontSize: '0.72rem', color: 'var(--glass-label-secondary)' }}>CANLI HAREKET ÖNİZLEME</div>
-                <strong>{NOVA_ANIMATIONS.find((a) => a.id === playgroundAnim)?.nameTr || playgroundAnim}</strong>
+                <h3 style={{ margin: 0, fontSize: '0.94rem' }}>
+                  Animation Composition Timeline — Çok Kanallı Pencere Açılış Koreografisi
+                </h3>
+                <span style={{ fontSize: '0.74rem', color: 'var(--zk-text-secondary)' }}>
+                  Scale + Opacity + Blur + Kenar Fresnel + Harmonik Spring + Z-Derinlik tek zaman çizelgesinde senkronize edilir
+                </span>
+              </div>
+              <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                <button
+                  id="btn-timeline-play"
+                  type="button"
+                  className="zk-btn primary sm"
+                  onClick={() => setTimelinePlaying((p) => !p)}
+                >
+                  {timelinePlaying ? '⏸ Duraklat' : '▶ Oynat'}
+                </button>
+                <button type="button" className="zk-btn ghost sm" onClick={() => { setTimelinePlaying(false); setTimelinePct(0); }}>
+                  ⏮ 0%
+                </button>
+                <span className="nova-mono-val" style={{ minWidth: 46, textAlign: 'right' }}>
+                  {timelineFrame.progressPct}%
+                </span>
+              </div>
+            </div>
+
+            <input
+              type="range"
+              min={0}
+              max={100}
+              value={Math.round(timelinePct)}
+              onChange={(e) => {
+                setTimelinePlaying(false);
+                setTimelinePct(Number(e.target.value));
+              }}
+              aria-label="Animasyon zaman çizelgesi kaydırıcısı"
+              style={{ width: '100%', marginBottom: 10 }}
+            />
+
+            <div className="nova-timeline-layout">
+              {/* Tracks */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                {WINDOW_OPEN_COMPOSITION_TRACKS.map((tr) => (
+                  <div key={tr.id} className="nova-track-row">
+                    <div style={{ width: 210, fontSize: '0.73rem', fontWeight: 600 }}>
+                      <span style={{ color: tr.color, marginRight: 6 }}>●</span>
+                      {tr.labelTr}
+                    </div>
+                    <div className="nova-track-rail">
+                      <div
+                        className="nova-track-bar"
+                        style={{
+                          left: `${tr.startPct}%`,
+                          width: `${tr.endPct - tr.startPct}%`,
+                          background: tr.color
+                        }}
+                      />
+                      <div className="nova-track-playhead" style={{ left: `${timelineFrame.progressPct}%` }} />
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Live Animated Preview Window */}
+              <div className="nova-timeline-preview-box">
+                <div
+                  className="nova-timeline-glass-window"
+                  style={{
+                    transform: `translateY(${timelineFrame.springYPx}px) scale(${timelineFrame.scale})`,
+                    opacity: Math.max(0.12, timelineFrame.opacity),
+                    backdropFilter: `blur(${timelineFrame.blurPx}px)`,
+                    boxShadow: `0 16px 38px rgba(0,0,0,0.45), inset 0 0 0 1px rgba(255,255,255,${(timelineFrame.fresnelPct / 180).toFixed(2)})`
+                  }}
+                >
+                  <div style={{ fontSize: '0.72rem', fontWeight: 800, letterSpacing: '0.06em' }}>NOVA WINDOW PREVIEW</div>
+                  <div className="nova-mono-val" style={{ fontSize: '0.68rem', marginTop: 6 }}>
+                    Scale {timelineFrame.scale}× • Opacity {Math.round(timelineFrame.opacity * 100)}%
+                  </div>
+                  <div className="nova-mono-val" style={{ fontSize: '0.68rem' }}>
+                    Blur {timelineFrame.blurPx}px • Fresnel {timelineFrame.fresnelPct}% • Spring Y {timelineFrame.springYPx}px
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* 4 Animation Systems (Section 4) */}
+          <div className="nova-control-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))' }}>
+            {Object.values(NOVA_V2_ANIMATION_SYSTEMS).map((sys) => (
+              <div key={sys.title} className="nova-panel-box">
+                <strong style={{ fontSize: '0.84rem' }}>{sys.title}</strong>
+                <div style={{ fontSize: '0.71rem', color: 'var(--zk-text-secondary)', margin: '3px 0 8px' }}>{sys.descTr}</div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                  {sys.items.map((item) => (
+                    <span key={item} className="nova-mini-pill">
+                      {item}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* Spring Physics & 11 Curves + Full 68 Animations */}
+          <div className="nova-control-grid">
+            <div className="nova-panel-box">
+              <h3 style={{ margin: '0 0 8px', fontSize: '0.88rem' }}>Yay Fiziği (Spring Solver) &amp; 11 Zamanlama Eğrisi</h3>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
+                <div>
+                  <label style={{ fontSize: '0.74rem', fontWeight: 700, display: 'block', marginBottom: 4 }}>
+                    Zamanlama Eğrisi (11 Curve)
+                  </label>
+                  <select
+                    className="zk-select"
+                    value={config.animation.transitionCurve}
+                    onChange={(e) => patchAnimation({ transitionCurve: e.target.value as TimingCurveId })}
+                  >
+                    {TIMING_CURVES.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.labelTr} ({c.id})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <SliderRow label="Süre (Duration)" value={config.animation.transitionDurationMs} min={80} max={900} step={20} unit="ms" onChange={(v) => patchAnimation({ transitionDurationMs: v })} />
+                <SliderRow label="Yay Sertliği (Stiffness)" value={config.animation.springStiffness} min={60} max={500} step={10} onChange={(v) => patchAnimation({ springStiffness: v })} />
+                <SliderRow label="Sönümleme (Damping)" value={config.animation.dampingRatio} min={0.2} max={1.4} step={0.04} onChange={(v) => patchAnimation({ dampingRatio: v })} />
+                <SliderRow label="Kütle (Mass)" value={config.animation.mass} min={0.4} max={3.0} step={0.1} onChange={(v) => patchAnimation({ mass: v })} />
+                <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: '0.8rem', cursor: 'pointer' }}>
+                  <input type="checkbox" checked={config.animation.reducedMotion} onChange={(e) => patchAnimation({ reducedMotion: e.target.checked })} />
+                  Reduced Motion (Erişilebilirlik Modu)
+                </label>
+              </div>
+            </div>
+
+            <div className="nova-panel-box">
+              <h3 style={{ margin: '0 0 8px', fontSize: '0.88rem' }}>Durum Makinesi &amp; 68 Animasyon</h3>
+              <div className="zk-chip-row" style={{ marginBottom: 8 }}>
+                {ANIM_CATEGORIES.map((c) => (
+                  <button key={c.id} type="button" className={`zk-chip ${animCat === c.id ? 'active' : ''}`} onClick={() => setAnimCat(c.id)}>
+                    {c.titleTr} ({c.count})
+                  </button>
+                ))}
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginBottom: 10 }}>
+                {NOVA_ANIMATIONS.filter((a) => a.category === animCat).map((a) => (
+                  <button
+                    key={a.id}
+                    type="button"
+                    className={`zk-chip ${config.activeAmbientAnimation === a.id || config.activeRouteTransition === a.id ? 'active' : ''}`}
+                    onClick={() => {
+                      if (a.category === 'state') setRouteTransition(a.id);
+                      else setAmbientAnimation(a.id);
+                      notify(`Animasyon seçildi: ${a.nameTr}`);
+                    }}
+                  >
+                    {a.nameTr}
+                  </button>
+                ))}
+              </div>
+              <div style={{ fontSize: '0.73rem', color: 'var(--zk-text-secondary)' }}>
+                State Machine: {STATE_CHOREOGRAPHY_TABLE.slice(0, 5).map((r) => `${r.labelTr} (${r.curve})`).join(' · ')}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================================
+          PRODUCT 4: VISUAL RUNTIME (8 CORE ENGINES + 15 INFRA SERVICES + DYNAMIC RENDER GRAPH + PROFILER + WGSL PLAYGROUND)
+          ======================================================================== */}
+      {activePillar === 'runtime' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          {/* Dynamic Dependency-Solved 12-Pass Render Graph & Visual Performance Intelligence */}
+          <div className="nova-panel-box">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: '0.94rem' }}>
+                  6.3 Dinamik Bağımlılık Çözümlü Render Graph &amp; Visual Performance Intelligence
+                </h3>
+                <span style={{ fontSize: '0.74rem', color: 'var(--zk-text-secondary)' }}>
+                  Ortak Scene Capture + Bölgesel Kawase Blur + Paylaşılabilir Doku Önbelleği • Kapalı efektlerin GPU pass’i otomatik atlanır
+                </span>
+              </div>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                <label style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: '0.76rem', cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={v2.dirtyRegionUpdates}
+                    onChange={(e) => patchV2({ dirtyRegionUpdates: e.target.checked })}
+                  />
+                  Dirty Region Updates
+                </label>
+                <span className="zk-badge healthy">
+                  Aktif: {compiled.dynamicRenderGraph.totalFrameMs} ms
+                </span>
+                <span className="zk-badge info">
+                  Tasarruf: {compiled.dynamicRenderGraph.savedFrameMs} ms ({compiled.dynamicRenderGraph.skippedPassCount} pass atlandı)
+                </span>
+                <span className="zk-badge neutral">
+                  VRAM: {compiled.dynamicRenderGraph.estimatedVramMb} / {compiled.profile.maxGpuMemoryMb} MB
+                </span>
+              </div>
+            </div>
+
+            <div className="nova-render-graph-v2">
+              {compiled.dynamicRenderGraph.passes.map((pass) => (
+                <div key={pass.id} className={`nova-pass-card ${pass.active ? 'active' : 'skipped'}`}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                    <span className="nova-mono-val">P{String(pass.order).padStart(2, '0')}</span>
+                    <span className={`zk-badge ${pass.active ? 'healthy' : 'warning'}`} style={{ fontSize: '0.6rem' }}>
+                      {pass.active ? `${pass.estimatedMs} ms` : 'ATLANDI'}
+                    </span>
+                  </div>
+                  <div style={{ fontSize: '0.78rem', fontWeight: 700, marginTop: 4 }}>{pass.name}</div>
+                  <div style={{ fontSize: '0.69rem', color: 'var(--zk-text-secondary)', marginTop: 2 }}>
+                    {pass.active ? pass.stageTr : pass.skippedReasonTr}
+                  </div>
+                  {pass.sharedResource && pass.active && (
+                    <div className="nova-mini-pill" style={{ marginTop: 5, display: 'inline-block' }}>
+                      Cache: {pass.sharedResource}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* 8 Consolidated Core Engines + Rust Crate Map & 15 Infrastructure Services */}
+          <div className="nova-control-grid">
+            <div className="nova-panel-box">
+              <h3 style={{ margin: '0 0 8px', fontSize: '0.88rem' }}>6.1 8 Ana Motor &amp; Rust Crate Mimarisi (nova-visual/crates/)</h3>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                {NOVA_V2_CORE_ENGINES.map((eng) => (
+                  <div key={eng.id} className="nova-engine-row">
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <strong style={{ fontSize: '0.8rem' }}>{eng.name}</strong>
+                      <span className="nova-mono-val" style={{ fontSize: '0.68rem' }}>{eng.rustCratePath}</span>
+                    </div>
+                    <div style={{ fontSize: '0.71rem', color: 'var(--zk-text-secondary)' }}>{eng.roleTr}</div>
+                    <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginTop: 4 }}>
+                      {eng.submodules.map((sub) => (
+                        <span key={sub} className="nova-mini-pill">{sub}</span>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="nova-panel-box">
+              <h3 style={{ margin: '0 0 8px', fontSize: '0.88rem' }}>6.2 15 Altyapı Hizmeti (Infrastructure Services)</h3>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+                {NOVA_V2_INFRASTRUCTURE_SERVICES.map((svc) => (
+                  <div key={svc.name} className="nova-subengine-chip">
+                    <strong>{svc.name}</strong>
+                    <span>{svc.roleTr}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Live Sandboxed WGSL Shader Playground */}
+          <div className="nova-panel-box">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: '0.9rem' }}>5.3 Live WGSL Shader Playground (Sandbox &amp; Kaynak Limitli)</h3>
+                <span style={{ fontSize: '0.72rem', color: 'var(--zk-text-secondary)' }}>
+                  Sonsuz döngü ve read_write storage erişimi GPU kararlılığı için sandbox tarafından engellenir
+                </span>
+              </div>
+              <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                <span className={`zk-badge ${wgslCheck.valid ? 'healthy' : 'critical'}`}>
+                  {wgslCheck.valid ? '✓ WGSL Sandbox Geçerli' : `✕ ${wgslCheck.errorsTr.length} Hata`}
+                </span>
+                <span className="nova-mono-val">
+                  Komut: {wgslCheck.estimatedInstructions}/{wgslCheck.sandboxLimitMaxInstructions}
+                </span>
+                <button type="button" className={`zk-chip ${shaderLang === 'wgsl' ? 'active' : ''}`} onClick={() => setShaderLang('wgsl')}>
+                  WGSL Editor
+                </button>
+                <button type="button" className={`zk-chip ${shaderLang === 'glsl' ? 'active' : ''}`} onClick={() => setShaderLang('glsl')}>
+                  Dual Kawase GLSL
+                </button>
+                <button
+                  type="button"
+                  className="zk-btn ghost sm"
+                  onClick={() => patchV2({ customWgslSource: NOVA_WGSL_OPTICAL_MATERIAL_SHADER })}
+                >
+                  Varsayılan WGSL
+                </button>
+              </div>
+            </div>
+            {shaderLang === 'wgsl' ? (
+              <>
+                <textarea
+                  className="nova-code-box"
+                  style={{ width: '100%', minHeight: 190, resize: 'vertical' }}
+                  value={v2.customWgslSource}
+                  onChange={(e) => patchV2({ customWgslSource: e.target.value })}
+                  aria-label="WGSL Shader Editor"
+                />
+                {wgslCheck.errorsTr.length > 0 && (
+                  <div style={{ marginTop: 6, color: '#f87171', fontSize: '0.76rem' }}>
+                    {wgslCheck.errorsTr.map((err) => (
+                      <div key={err}>• {err}</div>
+                    ))}
+                  </div>
+                )}
+              </>
+            ) : (
+              <pre className="nova-code-box">{NOVA_GLSL_DUAL_KAWASE_PASS.trim()}</pre>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================================
+          PRODUCT 5: APPEARANCE CENTER (NOVA OBSIDIAN + 8 SCOPES + COLOR MANAGEMENT + A/B + QUALITY + PRESETS + SDK)
+          ======================================================================== */}
+      {activePillar === 'appearance' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          {/* Nova Obsidian Default Profile Hero */}
+          <div className="nova-panel-box" style={{ borderColor: 'rgba(99, 102, 241, 0.45)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
+              <div>
+                <span className="zk-badge info" style={{ fontSize: '0.68rem' }}>SECTION 11 · DEFAULT PROFILE</span>
+                <h3 style={{ margin: '4px 0 0', fontSize: '1rem' }}>
+                  Nova Obsidian — Hybrid Smoked Optical Glass · Balanced · Dark · Subtle Motion
+                </h3>
               </div>
               <button
                 type="button"
-                className="zk-btn sm primary"
-                onClick={() => setPlaygroundPulse((p) => p + 1)}
+                className="zk-btn primary sm"
+                onClick={() => {
+                  applyNovaObsidianDefault();
+                  notify('Nova Obsidian varsayılan profiline geçildi');
+                }}
               >
-                Oynat ▶
+                Nova Obsidian Profilini Yükle
               </button>
             </div>
-          </LiquidGlassSurface>
-
-          <LiquidGlassSurface variant="regular" className="zk-card">
-            <h3 style={{ fontSize: '1rem', marginBottom: 8 }}>Yay Fiziği (Harmonic Spring) &amp; 11 Zamanlama Eğrisi</h3>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 12 }}>
-              <label style={{ fontSize: '0.76rem', display: 'flex', flexDirection: 'column', gap: 4 }}>
-                <span>Zamanlama Eğrisi (11 Eğri)</span>
-                <select
-                  className="zk-select"
-                  value={config.animation.transitionCurve}
-                  onChange={(e) => nova.patchAnimation({ transitionCurve: e.target.value as TimingCurveId })}
-                >
-                  {TIMING_CURVES.map((c) => (
-                    <option key={c.id} value={c.id}>{c.labelTr}</option>
-                  ))}
-                </select>
-              </label>
-              <label style={{ fontSize: '0.76rem', display: 'flex', flexDirection: 'column', gap: 4 }}>
-                <span>Ortam Animasyonu (Canlı)</span>
-                <select
-                  className="zk-select"
-                  value={config.activeAmbientAnimation}
-                  onChange={(e) => nova.setAmbientAnimation(e.target.value)}
-                >
-                  <option value="none">Kapalı (Statik)</option>
-                  <option value="floating">Floating (Süzülme)</option>
-                  <option value="breathing-light">Breathing Light (Nefes)</option>
-                  <option value="surface-wave">Surface Wave (Yüzey Dalgası)</option>
-                  <option value="spectral-shift">Spectral Shift (Spektral Kayma)</option>
-                </select>
-              </label>
-              <label style={{ fontSize: '0.76rem', display: 'flex', flexDirection: 'column', gap: 4 }}>
-                <span>Yay Sertliği (Stiffness): {config.animation.springStiffness}</span>
-                <input type="range" min="80" max="500" step="10" value={config.animation.springStiffness} onChange={(e) => nova.patchAnimation({ springStiffness: Number(e.target.value) })} />
-              </label>
-              <label style={{ fontSize: '0.76rem', display: 'flex', flexDirection: 'column', gap: 4 }}>
-                <span>Sönümleme (Damping): {config.animation.dampingRatio.toFixed(2)}</span>
-                <input type="range" min="0.2" max="1.4" step="0.04" value={config.animation.dampingRatio} onChange={(e) => nova.patchAnimation({ dampingRatio: Number(e.target.value) })} />
-              </label>
-              <label style={{ fontSize: '0.76rem', display: 'flex', flexDirection: 'column', gap: 4 }}>
-                <span>Kütle (Mass): {config.animation.mass.toFixed(1)}</span>
-                <input type="range" min="0.5" max="3.0" step="0.1" value={config.animation.mass} onChange={(e) => nova.patchAnimation({ mass: Number(e.target.value) })} />
-              </label>
-              <label style={{ fontSize: '0.76rem', display: 'flex', flexDirection: 'column', gap: 4 }}>
-                <span>Hız Çarpanı: {config.animation.animationSpeed.toFixed(2)}×</span>
-                <input type="range" min="0.25" max="2.5" step="0.05" value={config.animation.animationSpeed} onChange={(e) => nova.patchAnimation({ animationSpeed: Number(e.target.value) })} />
-              </label>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 8, fontSize: '0.74rem' }}>
+              <div className="nova-subengine-chip"><strong>Materyal</strong><span>Smoked Optical Glass · Hafif Frosted · İnce Beveled</span></div>
+              <div className="nova-subengine-chip"><strong>Optik</strong><span>Dual Kawase Blur · Subtle Refraction · Fresnel · Selective Bloom</span></div>
+              <div className="nova-subengine-chip"><strong>Aydınlatma</strong><span>Ambient · Soft Specular · Dynamic Edge · Adaptive Tint</span></div>
+              <div className="nova-subengine-chip"><strong>Animasyon</strong><span>Subtle Spring · Smooth Morph · Light Sweep · Gentle Hover</span></div>
+              <div className="nova-subengine-chip"><strong>Performans</strong><span>Shared Render Passes · Shader Cache · Adaptive · Dirty Region</span></div>
             </div>
+          </div>
 
-            <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', marginBottom: 12 }}>
-              <GlassSwitch checked={config.animation.cursorTracking} onCheckedChange={(v) => nova.patchAnimation({ cursorTracking: v })} label="İmleç Takibi" />
-              <GlassSwitch checked={config.animation.interruptible} onCheckedChange={(v) => nova.patchAnimation({ interruptible: v })} label="Kesilebilir (Interruptible)" />
-              <GlassSwitch checked={config.animation.reducedMotion} onCheckedChange={(v) => nova.patchAnimation({ reducedMotion: v })} label="Azaltılmış Hareket" />
-            </div>
-
-            <div style={{ fontSize: '0.76rem', fontWeight: 700, marginBottom: 6 }}>Pencere &amp; Durum Koreografisi Tablosu</div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(175px, 1fr))', gap: 6, maxHeight: 155, overflowY: 'auto' }}>
-              {STATE_CHOREOGRAPHY_TABLE.map((row) => (
-                <div key={row.stateId} className="glass-subtle" style={{ padding: '6px 9px', borderRadius: 10, fontSize: '0.72rem' }}>
-                  <strong>{row.labelTr}</strong>
-                  <div style={{ color: 'var(--glass-label-secondary)' }}>{row.animationName} • {row.durationMs}ms</div>
+          {/* Section 5.5: 8-Scope Hierarchy Overrides & Section 8: Color Management */}
+          <div className="nova-control-grid">
+            <div className="nova-panel-box">
+              <h3 style={{ margin: '0 0 8px', fontSize: '0.88rem' }}>5.5 8-Kapsamlı Hiyerarşi (Global → Display) &amp; Bileşen Atamaları</h3>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 10 }}>
+                <div>
+                  <label style={{ fontSize: '0.72rem', fontWeight: 700, display: 'block', marginBottom: 3 }}>Dock Materyali (Component)</label>
+                  <select
+                    className="zk-select"
+                    value={v2.componentScopes.dockStyleId}
+                    onChange={(e) => patchV2({ componentScopes: { ...v2.componentScopes, dockStyleId: e.target.value } })}
+                  >
+                    {NOVA_VISUAL_STYLES.slice(0, 18).map((s) => (
+                      <option key={s.id} value={s.id}>{s.nameTr}</option>
+                    ))}
+                  </select>
                 </div>
-              ))}
-            </div>
-          </LiquidGlassSurface>
-        </div>
-      )}
-
-      {/* ==================== TAB 4: ADVANCED CUSTOMIZATION & SMART ADAPTIVE ==================== */}
-      {activeTab === 'params' && (
-        <div className="zk-two-col">
-          <LiquidGlassSurface variant="regular" className="zk-card">
-            <h3 style={{ fontSize: '0.98rem', marginBottom: 10 }}>A. Materyal &amp; B. Kenar Parametreleri</h3>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10 }}>
-              <label style={{ fontSize: '0.75rem', display: 'flex', flexDirection: 'column', gap: 3 }}>
-                <span>Opaklık: %{config.material.opacity}</span>
-                <input type="range" min="10" max="98" value={config.material.opacity} onChange={(e) => nova.patchMaterial({ opacity: Number(e.target.value), transparency: 100 - Number(e.target.value) })} />
-              </label>
-              <label style={{ fontSize: '0.75rem', display: 'flex', flexDirection: 'column', gap: 3 }}>
-                <span>Bulanıklık (Blur): {config.material.blurRadius}px</span>
-                <input type="range" min="0" max="64" value={config.material.blurRadius} onChange={(e) => nova.patchMaterial({ blurRadius: Number(e.target.value) })} />
-              </label>
-              <label style={{ fontSize: '0.75rem', display: 'flex', flexDirection: 'column', gap: 3 }}>
-                <span>Kırılma İndisi (IOR): {config.material.ior.toFixed(2)}</span>
-                <input type="range" min="1.00" max="2.42" step="0.02" value={config.material.ior} onChange={(e) => nova.patchMaterial({ ior: Number(e.target.value) })} />
-              </label>
-              <label style={{ fontSize: '0.75rem', display: 'flex', flexDirection: 'column', gap: 3 }}>
-                <span>Dispersiyon: %{config.material.dispersion}</span>
-                <input type="range" min="0" max="100" value={config.material.dispersion} onChange={(e) => nova.patchMaterial({ dispersion: Number(e.target.value) })} />
-              </label>
-              <label style={{ fontSize: '0.75rem', display: 'flex', flexDirection: 'column', gap: 3 }}>
-                <span>Pürüzlülük (Roughness): %{config.material.roughness}</span>
-                <input type="range" min="0" max="100" value={config.material.roughness} onChange={(e) => nova.patchMaterial({ roughness: Number(e.target.value) })} />
-              </label>
-              <label style={{ fontSize: '0.75rem', display: 'flex', flexDirection: 'column', gap: 3 }}>
-                <span>Metallik (Metalness): %{config.material.metalness}</span>
-                <input type="range" min="0" max="100" value={config.material.metalness} onChange={(e) => nova.patchMaterial({ metalness: Number(e.target.value) })} />
-              </label>
-              <label style={{ fontSize: '0.75rem', display: 'flex', flexDirection: 'column', gap: 3 }}>
-                <span>Cam Kalınlığı: {config.material.thickness}px</span>
-                <input type="range" min="2" max="40" value={config.material.thickness} onChange={(e) => nova.patchMaterial({ thickness: Number(e.target.value) })} />
-              </label>
-              <label style={{ fontSize: '0.75rem', display: 'flex', flexDirection: 'column', gap: 3 }}>
-                <span>Doygunluk: %{config.material.saturation}</span>
-                <input type="range" min="60" max="280" step="5" value={config.material.saturation} onChange={(e) => nova.patchMaterial({ saturation: Number(e.target.value) })} />
-              </label>
-              <label style={{ fontSize: '0.75rem', display: 'flex', flexDirection: 'column', gap: 3 }}>
-                <span>Köşe Yarıçapı: {config.edge.cornerRadius}px</span>
-                <input type="range" min="0" max="36" value={config.edge.cornerRadius} onChange={(e) => nova.patchEdge({ cornerRadius: Number(e.target.value), perCornerRadius: null })} />
-              </label>
-              <label style={{ fontSize: '0.75rem', display: 'flex', flexDirection: 'column', gap: 3 }}>
-                <span>Kenar Eğimi (Bevel): %{config.edge.bevelDepth}</span>
-                <input type="range" min="0" max="100" value={config.edge.bevelDepth} onChange={(e) => nova.patchEdge({ bevelDepth: Number(e.target.value) })} />
-              </label>
-              <label style={{ fontSize: '0.75rem', display: 'flex', flexDirection: 'column', gap: 3 }}>
-                <span>Kenar Genişliği: {config.edge.borderWidth}px</span>
-                <input type="range" min="0" max="3.5" step="0.2" value={config.edge.borderWidth} onChange={(e) => nova.patchEdge({ borderWidth: Number(e.target.value) })} />
-              </label>
-              <label style={{ fontSize: '0.75rem', display: 'flex', flexDirection: 'column', gap: 3 }}>
-                <span>Kenar Parıltısı: %{config.edge.edgeGlow}</span>
-                <input type="range" min="0" max="100" value={config.edge.edgeGlow} onChange={(e) => nova.patchEdge({ edgeGlow: Number(e.target.value) })} />
-              </label>
-            </div>
-          </LiquidGlassSurface>
-
-          <LiquidGlassSurface variant="regular" className="zk-card">
-            <h3 style={{ fontSize: '0.98rem', marginBottom: 10 }}>C. Işık · D. Derinlik &amp; F. 10 Akıllı Adaptif Motor</h3>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10, marginBottom: 14 }}>
-              <label style={{ fontSize: '0.75rem', display: 'flex', flexDirection: 'column', gap: 3 }}>
-                <span>Işık Yönü: {config.lighting.lightDirection}°</span>
-                <input type="range" min="0" max="360" step="5" value={config.lighting.lightDirection} onChange={(e) => nova.patchLighting({ lightDirection: Number(e.target.value) })} />
-              </label>
-              <label style={{ fontSize: '0.75rem', display: 'flex', flexDirection: 'column', gap: 3 }}>
-                <span>Işık Sıcaklığı: {config.lighting.lightTemperature}K</span>
-                <input type="range" min="2700" max="10000" step="100" value={config.lighting.lightTemperature} onChange={(e) => nova.patchLighting({ lightTemperature: Number(e.target.value) })} />
-              </label>
-              <label style={{ fontSize: '0.75rem', display: 'flex', flexDirection: 'column', gap: 3 }}>
-                <span>Fresnel Gücü: %{config.lighting.fresnelStrength}</span>
-                <input type="range" min="0" max="100" value={config.lighting.fresnelStrength} onChange={(e) => nova.patchLighting({ fresnelStrength: Number(e.target.value) })} />
-              </label>
-              <label style={{ fontSize: '0.75rem', display: 'flex', flexDirection: 'column', gap: 3 }}>
-                <span>Speküler Parlama: %{config.lighting.specularStrength}</span>
-                <input type="range" min="0" max="100" value={config.lighting.specularStrength} onChange={(e) => nova.patchLighting({ specularStrength: Number(e.target.value) })} />
-              </label>
-              <label style={{ fontSize: '0.75rem', display: 'flex', flexDirection: 'column', gap: 3 }}>
-                <span>Yükseklik (Elevation): {config.depth.elevation}px</span>
-                <input type="range" min="0" max="48" value={config.depth.elevation} onChange={(e) => nova.patchDepth({ elevation: Number(e.target.value) })} />
-              </label>
-              <label style={{ fontSize: '0.75rem', display: 'flex', flexDirection: 'column', gap: 3 }}>
-                <span>Gölge Bulanıklığı: {config.depth.shadowBlur}px</span>
-                <input type="range" min="0" max="80" value={config.depth.shadowBlur} onChange={(e) => nova.patchDepth({ shadowBlur: Number(e.target.value) })} />
-              </label>
+                <div>
+                  <label style={{ fontSize: '0.72rem', fontWeight: 700, display: 'block', marginBottom: 3 }}>Pencere / Kart Materyali</label>
+                  <select
+                    className="zk-select"
+                    value={v2.componentScopes.windowPanelStyleId}
+                    onChange={(e) => patchV2({ componentScopes: { ...v2.componentScopes, windowPanelStyleId: e.target.value } })}
+                  >
+                    {NOVA_VISUAL_STYLES.slice(0, 18).map((s) => (
+                      <option key={s.id} value={s.id}>{s.nameTr}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label style={{ fontSize: '0.72rem', fontWeight: 700, display: 'block', marginBottom: 3 }}>Bildirim / Toast Materyali</label>
+                  <select
+                    className="zk-select"
+                    value={v2.componentScopes.notificationStyleId}
+                    onChange={(e) => patchV2({ componentScopes: { ...v2.componentScopes, notificationStyleId: e.target.value } })}
+                  >
+                    {NOVA_VISUAL_STYLES.slice(0, 18).map((s) => (
+                      <option key={s.id} value={s.id}>{s.nameTr}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label style={{ fontSize: '0.72rem', fontWeight: 700, display: 'block', marginBottom: 3 }}>Buton Materyali</label>
+                  <select
+                    className="zk-select"
+                    value={v2.componentScopes.buttonStyleId}
+                    onChange={(e) => patchV2({ componentScopes: { ...v2.componentScopes, buttonStyleId: e.target.value } })}
+                  >
+                    {NOVA_VISUAL_STYLES.slice(0, 18).map((s) => (
+                      <option key={s.id} value={s.id}>{s.nameTr}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 5 }}>
+                {NOVA_8_SCOPES.map((sc) => (
+                  <div key={sc.level} className="nova-subengine-chip">
+                    <strong>{sc.nameTr}</strong>
+                    <span>{sc.exampleTr}</span>
+                  </div>
+                ))}
+              </div>
             </div>
 
-            <div style={{ fontSize: '0.76rem', fontWeight: 700, marginBottom: 8 }}>L9 Intelligence Core — Akıllı Adaptif Kurallar</div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(195px, 1fr))', gap: 8 }}>
-              {[
-                { key: 'adaptiveOpacity', label: 'Adaptive Opacity' },
-                { key: 'adaptiveBlur', label: 'Adaptive Blur' },
-                { key: 'dynamicContrast', label: 'Dynamic Contrast' },
-                { key: 'wallpaperAwareness', label: 'Wallpaper Awareness' },
-                { key: 'ambientLightAwareness', label: 'Ambient Light Awareness' },
-                { key: 'contextualMaterial', label: 'Contextual Material (Rota)' },
-                { key: 'focusAwareRendering', label: 'Focus-Aware Rendering' },
-                { key: 'performanceAwareQuality', label: 'Performance-Aware Bütçe' },
-                { key: 'powerAwareEffects', label: 'Power-Aware (Güç Tasarrufu)' },
-                { key: 'accessibilityAdaptation', label: 'Accessibility Adaptation' }
-              ].map((item) => (
-                <GlassSwitch
-                  key={item.key}
-                  checked={Boolean((config.adaptive as any)[item.key])}
-                  onCheckedChange={(v) => nova.patchAdaptive({ [item.key]: v })}
-                  label={item.label}
+            <div className="nova-panel-box">
+              <h3 style={{ margin: '0 0 8px', fontSize: '0.88rem' }}>8. Renk Yönetimi &amp; Ekran Kalitesi (Display P3 ≠ DCI-P3)</h3>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginBottom: 10 }}>
+                {NOVA_COLOR_STANDARDS.map((cs) => (
+                  <button
+                    key={cs.id}
+                    type="button"
+                    className={`zk-chip ${v2.colorManagement.standard === cs.id ? 'active' : ''}`}
+                    title={cs.gamutNoteTr}
+                    onClick={() => patchV2({ colorManagement: { ...v2.colorManagement, standard: cs.id as ColorSpaceStandardId } })}
+                  >
+                    {cs.name}
+                    {cs.isHdr ? ' HDR' : ''}
+                  </button>
+                ))}
+              </div>
+              <div style={{ fontSize: '0.74rem', color: 'var(--zk-text-secondary)', marginBottom: 10 }}>
+                {NOVA_COLOR_STANDARDS.find((c) => c.id === v2.colorManagement.standard)?.gamutNoteTr}
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
+                <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: '0.76rem' }}>
+                  <input
+                    type="checkbox"
+                    checked={v2.colorManagement.linearLightCompositing}
+                    onChange={(e) => patchV2({ colorManagement: { ...v2.colorManagement, linearLightCompositing: e.target.checked } })}
+                  />
+                  Linear-light compositing (Doğru fiziksel bulanıklık/ışık toplama)
+                </label>
+                <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: '0.76rem' }}>
+                  <input
+                    type="checkbox"
+                    checked={v2.colorManagement.hdrAwareBloom}
+                    onChange={(e) => patchV2({ colorManagement: { ...v2.colorManagement, hdrAwareBloom: e.target.checked } })}
+                  />
+                  HDR-aware Selective Bloom &amp; Per-Display Calibration
+                </label>
+                <SliderRow
+                  label="Gamma Correction"
+                  value={v2.colorManagement.gammaCorrection}
+                  min={1.8}
+                  max={2.6}
+                  step={0.1}
+                  onChange={(val) => patchV2({ colorManagement: { ...v2.colorManagement, gammaCorrection: val } })}
                 />
-              ))}
-            </div>
-          </LiquidGlassSurface>
-        </div>
-      )}
-
-      {/* ==================== TAB 5: A/B COMPARATOR, L0-L9 RENDER GRAPH & WGSL SHADER ==================== */}
-      {activeTab === 'ab-graph' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <LiquidGlassSurface variant="regular" className="zk-card">
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 10 }}>
-              <div>
-                <h3 style={{ fontSize: '1rem' }}>Canlı A/B Materyal Karşılaştırma (Split-View Comparator)</h3>
-                <div style={{ fontSize: '0.76rem', color: 'var(--glass-label-secondary)' }}>
-                  61 stilden herhangi ikisini yan yana kıyaslayın ve bölme çizgisini sürükleyin.
-                </div>
-              </div>
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-                <select className="zk-select" style={{ width: 175 }} value={abStyleA} onChange={(e) => setAbStyleA(e.target.value)} aria-label="Stil A">
-                  {NOVA_VISUAL_STYLES.map((s) => <option key={s.id} value={s.id}>A: {s.nameTr}</option>)}
-                </select>
-                <select className="zk-select" style={{ width: 175 }} value={abStyleB} onChange={(e) => setAbStyleB(e.target.value)} aria-label="Stil B">
-                  {NOVA_VISUAL_STYLES.map((s) => <option key={s.id} value={s.id}>B: {s.nameTr}</option>)}
-                </select>
+                <SliderRow
+                  label="Dynamic Contrast Management"
+                  value={v2.colorManagement.dynamicContrastBoost}
+                  min={0}
+                  max={40}
+                  unit="%"
+                  onChange={(val) => patchV2({ colorManagement: { ...v2.colorManagement, dynamicContrastBoost: val } })}
+                />
               </div>
             </div>
+          </div>
 
-            <div className="nova-ab-container" style={{ background: 'linear-gradient(135deg, #0f172a, #1d4ed8 48%, #be123c)' }}>
-              {/* Side B (Right / Base) */}
-              <div className="nova-ab-layer" data-nova-pattern={abCompiledB.style.pattern} data-nova-geometry={abCompiledB.style.geometry}>
-                <div
-                  className="zk-card"
-                  style={{
-                    width: 320,
-                    background: abCompiledB.style.swatchGradient,
-                    backdropFilter: `blur(${abCompiledB.cssVariables['--nova-blur']})`,
-                    borderRadius: abCompiledB.cssVariables['--nova-radius']
-                  }}
-                >
-                  <span className="zk-badge info">B: {abCompiledB.style.nameTr}</span>
-                  <div style={{ fontWeight: 800, fontSize: '1.15rem', marginTop: 6 }}>IOR {abCompiledB.style.material.ior ?? 1.5}</div>
-                  <div style={{ fontSize: '0.76rem' }}>{abCompiledB.style.characterTr}</div>
-                </div>
-              </div>
-
-              {/* Side A (Left / Clipped) */}
-              <div
-                className="nova-ab-layer"
-                style={{ clipPath: `inset(0 ${100 - abSplitPct}% 0 0)` }}
-                data-nova-pattern={abCompiledA.style.pattern}
-                data-nova-geometry={abCompiledA.style.geometry}
-              >
-                <div
-                  className="zk-card"
-                  style={{
-                    width: 320,
-                    background: abCompiledA.style.swatchGradient,
-                    backdropFilter: `blur(${abCompiledA.cssVariables['--nova-blur']})`,
-                    borderRadius: abCompiledA.cssVariables['--nova-radius']
-                  }}
-                >
-                  <span className="zk-badge healthy">A: {abCompiledA.style.nameTr}</span>
-                  <div style={{ fontWeight: 800, fontSize: '1.15rem', marginTop: 6 }}>IOR {abCompiledA.style.material.ior ?? 1.5}</div>
-                  <div style={{ fontSize: '0.76rem' }}>{abCompiledA.style.characterTr}</div>
-                </div>
-              </div>
-
-              <div className="nova-ab-divider" style={{ left: `${abSplitPct}%` }} />
-            </div>
-
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 10 }}>
-              <span style={{ fontSize: '0.75rem' }}>Bölme: %{abSplitPct}</span>
-              <input type="range" min="5" max="95" value={abSplitPct} onChange={(e) => setAbSplitPct(Number(e.target.value))} style={{ flex: 1 }} />
-              <button type="button" className="zk-btn sm" onClick={() => { nova.selectStyle(abStyleA); onNotify(`A stili uygulandı: ${abCompiledA.style.nameTr}`); }}>A’yı Uygula</button>
-              <button type="button" className="zk-btn sm primary" onClick={() => { nova.selectStyle(abStyleB); onNotify(`B stili uygulandı: ${abCompiledB.style.nameTr}`); }}>B’yi Uygula</button>
-            </div>
-          </LiquidGlassSurface>
-
-          <LiquidGlassSurface variant="regular" className="zk-card">
-            <h3 style={{ fontSize: '1rem', marginBottom: 8 }}>Canlı Render Graph &amp; L0–L9 Katmanlı Mimari</h3>
-            <div className="nova-graph-pipeline" style={{ marginBottom: 14 }}>
-              {compiled.renderGraphNodes.map((node) => (
-                <div key={node.id} className={`nova-graph-node ${node.active ? 'active' : ''}`}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <span className="zk-badge neutral">{node.layer}</span>
-                    <span className="zk-mono">{node.costMs.toFixed(1)}ms</span>
-                  </div>
-                  <strong>{node.label}</strong>
-                </div>
-              ))}
-            </div>
-
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 8 }}>
-              {NOVA_ARCHITECTURE_LAYERS.map((layer) => (
-                <div key={layer.level} className="glass-subtle" style={{ padding: '8px 10px', borderRadius: 12, fontSize: '0.74rem' }}>
-                  <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginBottom: 3 }}>
-                    <span className="zk-badge info">{layer.level}</span>
-                    <strong>{layer.name}</strong>
-                  </div>
-                  <div style={{ color: 'var(--glass-label-secondary)', marginBottom: 4 }}>{layer.responsibilityTr}</div>
-                  <div className="zk-mono" style={{ fontSize: '0.66rem', opacity: 0.82 }}>{layer.engines.join(' • ')}</div>
-                </div>
-              ))}
-            </div>
-          </LiquidGlassSurface>
-
-          <LiquidGlassSurface variant="regular" className="zk-card">
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, flexWrap: 'wrap', gap: 8 }}>
-              <h3 style={{ fontSize: '0.98rem' }}>L1 Shader Engine — WGSL (WebGPU) &amp; Dual Kawase Blur GLSL</h3>
-              <div className="zk-chip-row">
-                <button type="button" className={`zk-chip ${shaderCodeTab === 'wgsl' ? 'active' : ''}`} onClick={() => setShaderCodeTab('wgsl')}>WebGPU WGSL Optical</button>
-                <button type="button" className={`zk-chip ${shaderCodeTab === 'kawase' ? 'active' : ''}`} onClick={() => setShaderCodeTab('kawase')}>WebGL2 Dual Kawase</button>
-              </div>
-            </div>
-            <pre
-              className="zk-mono"
-              style={{
-                margin: 0,
-                padding: 12,
-                borderRadius: 12,
-                maxHeight: 200,
-                overflow: 'auto',
-                background: 'rgba(8, 12, 22, 0.72)',
-                border: '1px solid var(--zk-border)',
-                fontSize: '0.72rem',
-                color: '#cbd5e1'
-              }}
-            >
-              {shaderCodeTab === 'wgsl' ? NOVA_WGSL_OPTICAL_MATERIAL_SHADER : NOVA_GLSL_DUAL_KAWASE_PASS}
-            </pre>
-          </LiquidGlassSurface>
-        </div>
-      )}
-
-      {/* ==================== TAB 6: QUALITY PROFILES, PER-ROUTE, PRESETS & PLUGIN SDK ==================== */}
-      {activeTab === 'performance' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <LiquidGlassSurface variant="regular" className="zk-card">
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
-              <div>
-                <h3 style={{ fontSize: '1rem' }}>Donanım &amp; Kalite Profilleri (Eco · Balanced · High · Ultra)</h3>
-                <div style={{ fontSize: '0.76rem', color: 'var(--glass-label-secondary)' }}>
-                  Algılanan Donanım: <strong>{hardware.renderBackend}</strong> • {hardware.cpuCores} Çekirdek • {hardware.deviceMemoryGb} GB RAM • Önerilen:{' '}
-                  <strong className="zk-mono">{hardware.recommendedProfile.toUpperCase()}</strong>
-                </div>
-              </div>
-            </div>
-
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 10 }}>
+          {/* Quality Profiles (Eco / Balanced / High / Ultra) & 10 Smart Adaptive Toggles */}
+          <div className="nova-panel-box">
+            <h3 style={{ margin: '0 0 8px', fontSize: '0.88rem' }}>Donanım Kalite Profilleri &amp; 10 Akıllı Adaptif Sistem</h3>
+            <div className="nova-quality-grid" style={{ marginBottom: 12 }}>
               {(Object.keys(NOVA_QUALITY_PROFILES) as NovaQualityProfileId[]).map((pid) => {
                 const prof = NOVA_QUALITY_PROFILES[pid];
                 const active = config.qualityProfile === pid;
                 return (
                   <button
                     key={pid}
-                    id={`btn-nova-quality-${pid}`}
                     type="button"
-                    className={`nova-style-tile ${active ? 'active' : ''}`}
+                    className={`nova-quality-card ${active ? 'active' : ''}`}
                     onClick={() => {
-                      nova.setQualityProfile(pid);
-                      onNotify(`Kalite profili değiştirildi: ${prof.titleTr} (${prof.targetFps} FPS / ${prof.maxGpuMemoryMb} MB bütçe)`);
+                      setQualityProfile(pid);
+                      notify(`Kalite profili: ${prof.titleTr}`);
                     }}
                   >
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <strong>{prof.titleTr}</strong>
-                      <span className="zk-badge info">{prof.targetFps} FPS</span>
+                      <strong style={{ fontSize: '0.86rem' }}>{prof.titleTr}</strong>
+                      <span className="nova-mono-val">{prof.targetFps} FPS</span>
                     </div>
-                    <div style={{ fontSize: '0.72rem', color: 'var(--glass-label-secondary)' }}>{prof.descriptionTr}</div>
-                    <div className="zk-mono" style={{ fontSize: '0.67rem', marginTop: 4 }}>
-                      Bütçe: {prof.maxEffectBudget} • VRAM: {prof.maxGpuMemoryMb}MB • Ölçek: {prof.resolutionScale}× • Blur ≤{prof.maxBlurPx}px
+                    <div style={{ fontSize: '0.72rem', color: 'var(--zk-text-secondary)', margin: '4px 0' }}>{prof.descriptionTr}</div>
+                    <div className="nova-style-meta">
+                      <span>Bütçe: {prof.maxEffectBudget}</span>
+                      <span>VRAM: {prof.maxGpuMemoryMb}MB</span>
+                      <span>Ölçek: {prof.resolutionScale}×</span>
                     </div>
                   </button>
                 );
               })}
             </div>
-          </LiquidGlassSurface>
 
-          <div className="zk-two-col">
-            {/* Versioned Preset Library & JSON Import/Export */}
-            <LiquidGlassSurface variant="regular" className="zk-card">
-              <h3 style={{ fontSize: '0.98rem', marginBottom: 8 }}>Özel Materyal Kütüphanesi &amp; JSON İçe/Dışa Aktarım</h3>
-              <div style={{ display: 'flex', gap: 6, marginBottom: 10 }}>
-                <input
-                  className="zk-input"
-                  placeholder="Yeni preset adı (Örn: Depo Gece Kristal)"
-                  value={newPresetName}
-                  onChange={(e) => setNewPresetName(e.target.value)}
-                />
-                <button
-                  type="button"
-                  className="zk-btn sm primary"
-                  onClick={() => {
-                    const saved = nova.saveCustomPreset(newPresetName);
-                    setNewPresetName('');
-                    onNotify(`Versiyonlu preset kaydedildi: ${saved.name} (v${saved.version})`);
-                  }}
-                >
-                  Kaydet
-                </button>
+            <div className="nova-adaptive-grid">
+              {[
+                { key: 'adaptiveOpacity', label: 'Adaptive Opacity' },
+                { key: 'adaptiveBlur', label: 'Adaptive Blur' },
+                { key: 'dynamicContrast', label: 'Dynamic Contrast' },
+                { key: 'wallpaperAwareness', label: 'Wallpaper Awareness' },
+                { key: 'ambientLightAwareness', label: 'Ambient Light' },
+                { key: 'contextualMaterial', label: 'Contextual Material' },
+                { key: 'focusAwareRendering', label: 'Focus-Aware' },
+                { key: 'performanceAwareQuality', label: 'Performance-Aware' },
+                { key: 'powerAwareEffects', label: 'Power-Aware' },
+                { key: 'accessibilityAdaptation', label: 'Accessibility' }
+              ].map((sw) => (
+                <label key={sw.key} className="nova-adaptive-switch">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(config.adaptive[sw.key as keyof typeof config.adaptive])}
+                    onChange={(e) => patchAdaptive({ [sw.key]: e.target.checked })}
+                  />
+                  <span style={{ fontSize: '0.76rem', fontWeight: 600 }}>{sw.label}</span>
+                </label>
+              ))}
+            </div>
+          </div>
+
+          {/* A/B Live Split Comparator */}
+          <div className="nova-panel-box">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
+              <h3 style={{ margin: 0, fontSize: '0.88rem' }}>Canlı A/B Materyal Karşılaştırma</h3>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                <select className="zk-select" style={{ width: 170 }} value={compareStyleA} onChange={(e) => setCompareStyleA(e.target.value)}>
+                  {NOVA_VISUAL_STYLES.map((s) => <option key={s.id} value={s.id}>A: {s.nameTr}</option>)}
+                </select>
+                <select className="zk-select" style={{ width: 170 }} value={compareStyleB} onChange={(e) => setCompareStyleB(e.target.value)}>
+                  {NOVA_VISUAL_STYLES.map((s) => <option key={s.id} value={s.id}>B: {s.nameTr}</option>)}
+                </select>
+                <button type="button" className="zk-btn sm ghost" onClick={() => selectStyle(compareStyleA)}>A’yı Uygula</button>
+                <button type="button" className="zk-btn sm primary" onClick={() => selectStyle(compareStyleB)}>B’yi Uygula</button>
               </div>
+            </div>
+            <div className="nova-compare-wrap">
+              <div className="nova-compare-pane" style={{ background: styleObjA.swatchGradient }}>
+                <strong>A · {styleObjA.nameTr}</strong>
+                <span style={{ fontSize: '0.74rem' }}>IOR {(styleObjA.material.ior ?? 1.5).toFixed(2)} • Blur {styleObjA.material.blurRadius ?? 20}px</span>
+              </div>
+              <div className="nova-compare-pane right" style={{ background: styleObjB.swatchGradient, clipPath: `inset(0 0 0 ${compareSplitPct}%)` }}>
+                <strong>B · {styleObjB.nameTr}</strong>
+                <span style={{ fontSize: '0.74rem' }}>IOR {(styleObjB.material.ior ?? 1.5).toFixed(2)} • Blur {styleObjB.material.blurRadius ?? 20}px</span>
+              </div>
+              <div className="nova-compare-divider" style={{ left: `${compareSplitPct}%` }} />
+            </div>
+            <input type="range" min={10} max={90} value={compareSplitPct} onChange={(e) => setCompareSplitPct(Number(e.target.value))} style={{ width: '100%', marginTop: 8 }} />
+          </div>
 
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 170, overflowY: 'auto', marginBottom: 10 }}>
-                {nova.presetsLibrary.map((pr) => (
-                  <div key={pr.id} className="glass-subtle" style={{ padding: '7px 10px', borderRadius: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+          {/* Presets Library, JSON Import/Export, Per-Route Profiles & Plugin SDK */}
+          <div className="nova-control-grid">
+            <div className="nova-panel-box">
+              <h3 style={{ margin: '0 0 8px', fontSize: '0.88rem' }}>Sürümlü Preset Kütüphanesi &amp; JSON İçe/Dışa Aktar</h3>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 10 }}>
+                {presetsLibrary.map((pr) => (
+                  <div key={pr.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, padding: '6px 8px', borderRadius: 10, border: '1px solid rgba(255,255,255,0.1)' }}>
                     <div>
-                      <strong style={{ fontSize: '0.8rem' }}>{pr.name}</strong>
-                      <div style={{ fontSize: '0.69rem', color: 'var(--glass-label-secondary)' }}>
-                        v{pr.version} • {pr.author} • Stil: {pr.config.styleId} ({pr.config.qualityProfile})
-                      </div>
+                      <strong style={{ fontSize: '0.79rem' }}>{pr.name}</strong>
+                      <div style={{ fontSize: '0.68rem', color: 'var(--zk-text-muted)' }}>v{pr.version} • {pr.author}</div>
                     </div>
-                    <button type="button" className="zk-btn sm" onClick={() => { nova.applyPreset(pr); onNotify(`Preset uygulandı: ${pr.name}`); }}>
+                    <button type="button" className="zk-btn sm ghost" onClick={() => { applyPreset(pr); notify(`Preset uygulandı: ${pr.name}`); }}>
                       Uygula
                     </button>
                   </div>
                 ))}
               </div>
-
+              <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
+                <input type="text" className="zk-input" placeholder="Yeni preset adı..." value={customPresetName} onChange={(e) => setCustomPresetName(e.target.value)} />
+                <button type="button" className="zk-btn primary sm" onClick={() => { const p = saveCustomPreset(customPresetName); setCustomPresetName(''); notify(`Kaydedildi: ${p.name}`); }}>
+                  Kaydet
+                </button>
+              </div>
               <div style={{ display: 'flex', gap: 6, marginBottom: 6 }}>
-                <button
-                  id="btn-nova-export-json"
-                  type="button"
-                  className="zk-btn sm"
-                  onClick={() => {
-                    setPresetJsonBox(nova.exportPresetJson());
-                    onNotify('Aktif Nova Visual preset JSON olarak üretildi.');
-                  }}
-                >
+                <button type="button" className="zk-btn sm ghost" onClick={() => { setJsonBuffer(exportPresetJson()); notify('Preset JSON dışa aktarıldı'); }}>
                   JSON Dışa Aktar
                 </button>
-                <button
-                  id="btn-nova-import-json"
-                  type="button"
-                  className="zk-btn sm primary"
-                  disabled={!presetJsonBox.trim()}
-                  onClick={() => {
-                    const res = nova.importPresetJson(presetJsonBox);
-                    if (res.ok) onNotify('JSON preset doğrulandı ve uygulandı!');
-                    else onNotify(res.errorTr || 'İçe aktarım başarısız.');
-                  }}
-                >
+                <button type="button" className="zk-btn sm primary" disabled={!jsonBuffer.trim()} onClick={() => { const r = importPresetJson(jsonBuffer); notify(r.ok ? 'Preset JSON içe aktarıldı' : r.errorTr || 'Hata'); }}>
                   JSON İçe Aktar
                 </button>
               </div>
               <textarea
-                className="zk-input zk-mono"
+                className="zk-input"
                 rows={4}
-                placeholder="Dışa aktarılan veya içe aktarılacak Nova Visual Preset JSON..."
-                value={presetJsonBox}
-                onChange={(e) => setPresetJsonBox(e.target.value)}
-                style={{ fontSize: '0.7rem' }}
+                style={{ fontFamily: 'var(--zk-font-mono)', fontSize: '0.7rem' }}
+                placeholder='{"schema":"nova.visual.preset/v2", ...}'
+                value={jsonBuffer}
+                onChange={(e) => setJsonBuffer(e.target.value)}
               />
-            </LiquidGlassSurface>
+            </div>
 
-            {/* Per-Route Contextual Profiles & Plugin SDK Registry */}
-            <LiquidGlassSurface variant="regular" className="zk-card">
-              <h3 style={{ fontSize: '0.98rem', marginBottom: 8 }}>Ekran Bazlı Materyal Profilleri &amp; Plugin SDK</h3>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 14 }}>
-                {ROUTE_OPTIONS.map((rt) => (
-                  <div key={rt.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, fontSize: '0.78rem' }}>
-                    <span>{rt.labelTr}</span>
+            <div className="nova-panel-box">
+              <h3 style={{ margin: '0 0 8px', fontSize: '0.88rem' }}>Rota Profilleri &amp; Plugin SDK Registry</h3>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 12 }}>
+                {ROUTE_LIST.map((r) => (
+                  <div key={r.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                    <span style={{ fontSize: '0.76rem', fontWeight: 600 }}>{r.labelTr}</span>
                     <select
                       className="zk-select"
-                      style={{ width: 190, minHeight: 30, padding: '2px 8px', fontSize: '0.75rem' }}
-                      value={config.perRouteStyles[rt.id] || ''}
-                      onChange={(e) => nova.setPerRouteStyle(rt.id, e.target.value || null)}
+                      style={{ width: 175 }}
+                      value={config.perRouteStyles[r.id] || ''}
+                      onChange={(e) => setPerRouteStyle(r.id, e.target.value || null)}
                     >
-                      <option value="">Global Stil ({compiled.style.nameTr})</option>
+                      <option value="">Global Stil</option>
                       {NOVA_VISUAL_STYLES.map((s) => (
                         <option key={s.id} value={s.id}>{s.nameTr}</option>
                       ))}
@@ -920,24 +1695,20 @@ export const NovaVisualStudio: React.FC<{
                   </div>
                 ))}
               </div>
-
-              <div style={{ fontSize: '0.76rem', fontWeight: 700, marginBottom: 6 }}>Plugin SDK Registry ({nova.plugins.length} Eklenti)</div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                {nova.plugins.map((pl) => (
-                  <div key={pl.id} className="glass-subtle" style={{ padding: '7px 10px', borderRadius: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                    <div>
-                      <strong style={{ fontSize: '0.78rem' }}>{pl.name}</strong>{' '}
-                      <span className="zk-mono" style={{ fontSize: '0.67rem' }}>v{pl.version}</span>
-                      <div style={{ fontSize: '0.69rem', color: 'var(--glass-label-secondary)' }}>{pl.descriptionTr}</div>
-                    </div>
-                    <GlassSwitch checked={pl.enabled} onCheckedChange={() => nova.togglePlugin(pl.id)} />
-                  </div>
+                {plugins.map((pl) => (
+                  <label key={pl.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, padding: '6px 8px', borderRadius: 10, border: '1px solid rgba(255,255,255,0.1)', fontSize: '0.74rem', cursor: 'pointer' }}>
+                    <span>
+                      <strong>{pl.name}</strong> <span className="nova-mono-val">v{pl.version}</span>
+                    </span>
+                    <input type="checkbox" checked={pl.enabled} onChange={() => togglePlugin(pl.id)} />
+                  </label>
                 ))}
               </div>
-            </LiquidGlassSurface>
+            </div>
           </div>
         </div>
       )}
-    </div>
+    </section>
   );
 };
